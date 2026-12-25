@@ -42,7 +42,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "What formats can I download besides images?",
-    a: "With one click you can download all 5 high-resolution (1080×1350) Bento PNG cards inside a single .ZIP archive, save any individual PNG card, export a LinkedIn PDF Carousel, render an animated Motion Video Reel, generate an interactive HTML Time Capsule, or export an SVG badge and Markdown Brag-Doc.",
+    a: "With one click you can download all 5 high-resolution (1200×900, 4:3 landscape) Bento PNG cards inside a single .ZIP archive, save any individual PNG card, export a LinkedIn PDF Carousel, render an animated Motion Video Reel, generate an interactive HTML Time Capsule, or export an SVG badge and Markdown Brag-Doc.",
   },
   {
     q: "Can I customize my portrait or 2027 goal before downloading?",
@@ -234,14 +234,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
     await synthesizeAndLaunch(dataset, "cobalt");
   };
 
-  const heroArtSrc =
-    heroPaletteIdx % 4 === 0
-      ? "/images/art-capsule.jpg"
-      : heroPaletteIdx % 4 === 1
-      ? "/images/art-trophy.svg"
-      : heroPaletteIdx % 4 === 2
-      ? "/images/art-craft.svg"
-      : "/images/art-dm.svg";
+  const heroArtSrc = heroPalette.artImageSrc || "/images/art-identity-3d.jpg";
 
   return (
     <div className="bg-studio-prism min-h-screen text-slate-950">
@@ -289,7 +282,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
         <div className="lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-900/10 bg-white/90 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wide text-slate-700 shadow-xs backdrop-blur-md">
             <Sparkles className="h-3.5 w-3.5 text-[#ff5c39]" />
-            NO SIGN-IN · PASTE URL → DOWNLOAD 5-CARD BENTO .ZIP
+            NO SIGN-IN · 4:3 BENTO CARDS · DOWNLOAD 1200×900 .ZIP
           </div>
 
           <h1 className="mt-5 font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-slate-950 sm:text-6xl">
@@ -436,140 +429,179 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
           </div>
         </div>
 
-        {/* Right: Portrait Card + Color-Shifting 5-Card Glassmorphic Bento Preview */}
+        {/* Right: Stacked Prismatic 4:3 Glassmorphic Bento Card Preview */}
         <div className="lg:col-span-6">
-          <div className="relative mx-auto max-w-[480px]">
-            {/* Peeking Back Patterned Bento Card */}
+          <div className="relative mx-auto max-w-[540px]">
+            {/* Multi-Card Fanned Pastel Stack */}
             <div
-              className="pattern-diagonal-weave absolute -right-4 top-6 h-[390px] w-full rotate-3 rounded-[30px] border transition-colors duration-500"
+              className="pattern-isometric-grid absolute -left-3 top-5 h-[92%] w-full -rotate-3 rounded-[34px] border border-blue-400/35 bg-blue-100/80 transition-colors duration-500"
+            />
+            <div
+              className="pattern-confetti-grid absolute -right-4 top-6 h-[92%] w-full rotate-3 rounded-[34px] border transition-colors duration-500"
               style={{
                 backgroundColor: heroPalette.accentSoft,
                 borderColor: heroPalette.borderHex,
               }}
             />
 
-            {/* Foreground Glassmorphic Bento Preview */}
+            {/* Foreground 4:3 Prismatic Gradient Bezel */}
             <div
-              className={`bento-shadow relative z-10 overflow-hidden rounded-[30px] border p-6 backdrop-blur-xl transition-colors duration-500 ${
-                heroPalette.isDark ? "pattern-dark-constellation" : "pattern-diagonal-weave"
-              }`}
+              className="relative z-10 rounded-[34px] p-[3px] transition-all duration-500"
               style={{
-                backgroundColor: heroPalette.cardBg,
-                borderColor: heroPalette.borderHex,
-                color: heroPalette.textPrimary,
+                background: heroPalette.borderGradient,
+                boxShadow: `0 28px 72px -18px ${heroPalette.glowColor}, 0 8px 24px -6px rgba(15, 23, 42, 0.14)`,
               }}
             >
-              <div className="flex items-center justify-between">
-                <span
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[10px] font-bold uppercase"
-                  style={{ backgroundColor: heroPalette.accentSoft, color: heroPalette.textPrimary }}
-                >
+              <div
+                className={`flex flex-col justify-between overflow-hidden rounded-[31px] p-5 backdrop-blur-xl transition-colors duration-500 sm:aspect-[4/3] sm:p-6 ${heroPalette.patternClass}`}
+                style={{
+                  backgroundColor: heroPalette.cardBg,
+                  color: heroPalette.textPrimary,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
                   <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: heroPalette.accentHex }}
-                  />
-                  {heroPalette.code} · {heroPalette.title}
-                </span>
-                <span
-                  className="font-mono text-[10px] font-bold tracking-wider"
-                  style={{ color: heroPalette.textMuted }}
-                >
-                  SAMPLE PREVIEW
-                </span>
-              </div>
-
-              {/* Portrait Header */}
-              <div className="mt-5 flex items-center gap-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/sample-portrait.svg"
-                  alt="Sample creator portrait"
-                  className="h-20 w-20 shrink-0 rounded-2xl object-cover shadow-md ring-2 ring-white"
-                />
-                <div className="min-w-0">
-                  <span
-                    className="inline-block rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase"
-                    style={{ backgroundColor: heroPalette.accentHex, color: heroPalette.accentText }}
+                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-bold uppercase"
+                    style={{
+                      backgroundColor: heroPalette.accentSoft,
+                      borderColor: heroPalette.borderHex,
+                      color: heroPalette.isDark ? heroPalette.accentHex : heroPalette.textPrimary,
+                    }}
                   >
-                    System Builder · 3.1K Orbit
+                    <span>{heroPalette.heroEmoji}</span>
+                    <span>
+                      {heroPalette.code} · {heroPalette.title}
+                    </span>
                   </span>
-                  <h3 className="mt-1 font-display text-2xl font-extrabold">
-                    Sienna Brooks
-                  </h3>
-                  <p className="truncate text-xs" style={{ color: heroPalette.textMuted }}>
-                    Staff Design Systems Lead · UI Architecture &amp; Motion
-                  </p>
+                  <span
+                    className="rounded-full border px-2.5 py-0.5 font-mono text-[9px] font-bold tracking-wider"
+                    style={{ borderColor: heroPalette.borderHex, color: heroPalette.accentHex }}
+                  >
+                    4:3 SAMPLE
+                  </span>
                 </div>
-              </div>
 
-              {/* Visual Infographic Sparkbars + Artwork Strip */}
-              <div className="mt-5 grid grid-cols-12 gap-3">
+                {/* Portrait + Badges Row */}
+                <div className="my-2 flex items-center gap-3.5">
+                  <div
+                    className="shrink-0 rounded-2xl p-[2px] shadow-md"
+                    style={{ background: heroPalette.borderGradient }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/images/sample-portrait.svg"
+                      alt="Sample creator portrait"
+                      className="h-16 w-16 rounded-[14px] bg-white object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[9px] font-bold uppercase text-white"
+                      style={{ background: heroPalette.borderGradient }}
+                    >
+                      ✨ System Builder · 3.1K Orbit
+                    </span>
+                    <h3 className="mt-1 font-display text-2xl font-extrabold leading-none">
+                      Sienna Brooks
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs" style={{ color: heroPalette.textMuted }}>
+                      Staff Design Systems Lead · UI Architecture &amp; Motion
+                    </p>
+                  </div>
+                </div>
+
+                {/* Visual Infographic + 3D Artwork Split */}
+                <div className="grid grid-cols-12 gap-3">
+                  <div
+                    className="col-span-7 flex flex-col justify-between rounded-2xl border p-3.5 backdrop-blur-md transition-colors duration-500"
+                    style={{ backgroundColor: heroPalette.tileBg, borderColor: heroPalette.borderHex }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div
+                        className="font-mono text-[9px] font-bold uppercase"
+                        style={{ color: heroPalette.accentHex }}
+                      >
+                        📈 {year} Infographic
+                      </div>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 font-mono text-[9px] font-bold text-slate-900">
+                        🔥 Tue Peak
+                      </span>
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center">
+                      <div className="rounded-xl bg-white/75 p-1.5 text-slate-950">
+                        <div className="font-display text-lg font-extrabold leading-tight">12</div>
+                        <div className="text-[8px] font-bold text-slate-500">📝 Posts</div>
+                      </div>
+                      <div className="rounded-xl bg-white/75 p-1.5 text-slate-950">
+                        <div className="font-display text-lg font-extrabold leading-tight">2.4×</div>
+                        <div className="text-[8px] font-bold text-slate-500">🚀 Peak</div>
+                      </div>
+                      <div className="rounded-xl bg-white/75 p-1.5 text-slate-950">
+                        <div className="font-display text-lg font-extrabold leading-tight">2.8k</div>
+                        <div className="text-[8px] font-bold text-slate-500">❤️ Likes</div>
+                      </div>
+                    </div>
+                    {/* Mini Sparkbar Chart */}
+                    <div className="mt-2 flex h-7 items-end gap-1">
+                      {[32, 64, 46, 92, 54, 78, 100, 68, 84].map((h, i) => (
+                        <span
+                          key={i}
+                          className="flex-1 rounded-t-sm transition-all duration-300"
+                          style={{
+                            height: `${h}%`,
+                            background:
+                              i === 6 ? heroPalette.borderGradient : `${heroPalette.accentHex}55`,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div
+                    className="col-span-5 overflow-hidden rounded-2xl border shadow-xs"
+                    style={{ borderColor: heroPalette.borderHex }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={heroArtSrc}
+                      alt="Bento Card 3D Artwork"
+                      className="h-full min-h-[136px] w-full object-cover"
+                    />
+                  </div>
+                </div>
+
+                {/* Interactive 5-Card Color Transition Switcher */}
                 <div
-                  className="col-span-7 flex flex-col justify-between rounded-2xl p-4 backdrop-blur-md transition-colors duration-500"
-                  style={{ backgroundColor: heroPalette.tileBg }}
+                  className="mt-2 flex items-center justify-between gap-2 border-t pt-2.5"
+                  style={{ borderColor: heroPalette.borderHex }}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="font-mono text-[10px] font-bold uppercase" style={{ color: heroPalette.accentHex }}>
-                      {year} Infographic
-                    </div>
-                    <span className="font-mono text-[10px] font-bold opacity-75">Tue Peak</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <div>
-                      <div className="font-display text-2xl font-extrabold">2.4×</div>
-                      <div className="text-[10px]" style={{ color: heroPalette.textMuted }}>Breakout peak</div>
-                    </div>
-                    <div>
-                      <div className="font-display text-2xl font-extrabold">2,890</div>
-                      <div className="text-[10px]" style={{ color: heroPalette.textMuted }}>Reactions</div>
-                    </div>
-                  </div>
-                  {/* Mini Sparkbar Chart */}
-                  <div className="mt-3 flex h-6 items-end gap-1">
-                    {[35, 62, 48, 92, 54, 78, 100, 68].map((h, i) => (
-                      <span
-                        key={i}
-                        className="flex-1 rounded-t-sm transition-all duration-300"
-                        style={{
-                          height: `${h}%`,
-                          backgroundColor: i === 6 ? heroPalette.accentHex : `${heroPalette.accentHex}55`,
-                        }}
-                      />
+                  <span
+                    className="font-mono text-[10px] font-bold uppercase"
+                    style={{ color: heroPalette.textMuted }}
+                  >
+                    5 Bento Themes:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {BENTO_SLIDE_PALETTES.map((pal, idx) => (
+                      <button
+                        key={pal.code}
+                        type="button"
+                        title={pal.title}
+                        onClick={() => setHeroPaletteIdx(idx)}
+                        className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-bold transition-all ${
+                          heroPaletteIdx === idx
+                            ? "bg-slate-950 text-white shadow ring-2 ring-white/50 scale-105"
+                            : "bg-black/5 opacity-75 hover:opacity-100"
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: pal.accentHex }}
+                        />
+                        <span>{pal.heroEmoji}</span>
+                      </button>
                     ))}
                   </div>
-                </div>
-
-                <div className="col-span-5 overflow-hidden rounded-2xl border border-slate-200/60">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={heroArtSrc}
-                    alt="Bento Card Artwork"
-                    className="h-full min-h-[126px] w-full object-cover"
-                  />
-                </div>
-              </div>
-
-              {/* Interactive 5-Card Color Transition Switcher */}
-              <div
-                className="mt-5 flex items-center justify-between gap-2 border-t pt-4"
-                style={{ borderColor: heroPalette.borderHex }}
-              >
-                <span className="font-mono text-[10px] font-bold uppercase" style={{ color: heroPalette.textMuted }}>
-                  5 Shifting Bento Themes:
-                </span>
-                <div className="flex items-center gap-2">
-                  {BENTO_SLIDE_PALETTES.map((pal, idx) => (
-                    <button
-                      key={pal.code}
-                      type="button"
-                      title={pal.title}
-                      onClick={() => setHeroPaletteIdx(idx)}
-                      className={`h-4 w-4 rounded-full transition-transform ${
-                        heroPaletteIdx === idx ? "scale-125 ring-2 ring-slate-900/25" : "opacity-65 hover:opacity-100"
-                      }`}
-                      style={{ backgroundColor: pal.accentHex }}
-                    />
-                  ))}
                 </div>
               </div>
             </div>
@@ -776,31 +808,53 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
           </button>
         </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
           {BENTO_SLIDE_PALETTES.map((pal) => (
             <div
               key={pal.code}
-              className={`flex flex-col justify-between rounded-3xl border p-5 backdrop-blur-md transition hover:-translate-y-1 ${
-                pal.isDark ? "pattern-dark-constellation" : "pattern-diagonal-weave"
-              }`}
+              onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
+              className="group cursor-pointer rounded-[26px] p-[2.5px] transition duration-300 hover:-translate-y-1.5"
               style={{
-                backgroundColor: pal.isDark ? pal.cardBg : pal.tileBg,
-                borderColor: pal.borderHex,
-                color: pal.textPrimary,
+                background: pal.borderGradient,
+                boxShadow: `0 18px 40px -14px ${pal.glowColor}`,
               }}
             >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] font-bold" style={{ color: pal.accentHex }}>
-                  {pal.code}
-                </span>
-                <span
-                  className="h-3 w-3 rounded-full ring-2 ring-white/40"
-                  style={{ backgroundColor: pal.accentHex }}
-                />
-              </div>
-              <div className="mt-6">
-                <div className="font-display text-base font-extrabold leading-snug">{pal.title}</div>
-                <div className="mt-1.5 text-xs leading-relaxed opacity-80">{pal.subtitle}</div>
+              <div
+                className={`flex h-full flex-col justify-between overflow-hidden rounded-[23.5px] p-4 backdrop-blur-md ${pal.patternClass}`}
+                style={{
+                  backgroundColor: pal.isDark ? pal.cardBg : "#ffffff",
+                  color: pal.textPrimary,
+                }}
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold"
+                      style={{
+                        backgroundColor: pal.accentSoft,
+                        color: pal.isDark ? pal.accentHex : pal.textPrimary,
+                      }}
+                    >
+                      <span>{pal.heroEmoji}</span>
+                      <span>{pal.code}</span>
+                    </span>
+                    <span className="font-mono text-[9px] font-bold opacity-60">4:3</span>
+                  </div>
+
+                  <div className="mt-3 overflow-hidden rounded-2xl border border-slate-900/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={pal.artImageSrc}
+                      alt={pal.title}
+                      className="aspect-[4/3] w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <div className="font-display text-base font-extrabold leading-snug">{pal.title}</div>
+                  <div className="mt-1 text-[11px] leading-relaxed opacity-80">{pal.subtitle}</div>
+                </div>
               </div>
             </div>
           ))}

@@ -12,13 +12,13 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function resolveCorsSafeAvatarSrc(raw?: string): string {
-  if (!raw) return "/images/sample-portrait.svg";
+function resolveCorsSafeImageSrc(raw?: string, fallback = "/images/sample-portrait.svg"): string {
+  if (!raw) return fallback;
   if (raw.startsWith("/") || raw.startsWith("data:")) return raw;
   if (raw.startsWith("https://") && raw.includes(".licdn.com")) {
     return `/api/avatar?url=${encodeURIComponent(raw)}`;
   }
-  return "/images/sample-portrait.svg";
+  return fallback;
 }
 
 function formatCompact(n?: number): string {
@@ -56,67 +56,125 @@ function drawWrappedText(
   }
 }
 
-function paintCardFrame(
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.clip();
+
+  const imgRatio = img.width / Math.max(1, img.height);
+  const boxRatio = w / Math.max(1, h);
+  let sx = 0;
+  let sy = 0;
+  let sw = img.width;
+  let sh = img.height;
+
+  if (imgRatio > boxRatio) {
+    sw = img.height * boxRatio;
+    sx = (img.width - sw) / 2;
+  } else {
+    sh = img.width / boxRatio;
+    sy = (img.height - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  ctx.restore();
+}
+
+function paintCardFrame4x3(
   ctx: CanvasRenderingContext2D,
   pal: BentoSlidePalette,
   handle: string,
   year: number
 ) {
-  const W = 1080;
-  const H = 1350;
+  const W = 1200;
+  const H = 900;
 
-  const grad = ctx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, pal.isDark ? "#0e1024" : pal.accentSoft);
-  grad.addColorStop(1, pal.isDark ? "#1e1633" : pal.tileBg);
-  ctx.fillStyle = grad;
+  // Outer vibrant gradient backdrop
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, pal.isDark ? "#0d1025" : pal.accentSoft);
+  bgGrad.addColorStop(1, pal.isDark ? "#24153e" : pal.tileBg);
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle geometric dot pattern
-  ctx.fillStyle = pal.isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.045)";
-  for (let gx = 28; gx < W; gx += 44) {
-    for (let gy = 28; gy < H; gy += 44) {
+  // Studio geometric pattern across backdrop
+  ctx.fillStyle = pal.isDark ? "rgba(251,191,36,0.12)" : "rgba(15,23,42,0.06)";
+  for (let gx = 24; gx < W; gx += 40) {
+    for (let gy = 24; gy < H; gy += 40) {
       ctx.beginPath();
-      ctx.arc(gx, gy, 2, 0, Math.PI * 2);
+      ctx.arc(gx, gy, pal.index % 2 === 0 ? 2 : 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  // Main Frosted Card Container
-  ctx.fillStyle = pal.isDark ? "#18142a" : "#ffffff";
-  ctx.strokeStyle = pal.accentHex;
-  ctx.lineWidth = 4;
+  // Prismatic outer gradient bezel glow + border
+  const borderGrad = ctx.createLinearGradient(40, 40, W - 40, H - 40);
+  borderGrad.addColorStop(0, pal.accentHex);
+  borderGrad.addColorStop(0.5, pal.secondaryHex);
+  borderGrad.addColorStop(1, pal.accentHex);
+
+  ctx.fillStyle = borderGrad;
   ctx.beginPath();
-  ctx.roundRect(56, 56, W - 112, H - 112, 42);
+  ctx.roundRect(38, 38, W - 76, H - 76, 36);
   ctx.fill();
-  ctx.stroke();
+
+  // Frosted inner card surface
+  ctx.fillStyle = pal.isDark ? "#16122a" : "#ffffff";
+  ctx.beginPath();
+  ctx.roundRect(45, 45, W - 90, H - 90, 31);
+  ctx.fill();
+
+  // Subtle interior pattern dots
+  ctx.fillStyle = pal.isDark ? "rgba(192,132,252,0.08)" : `${pal.accentHex}12`;
+  for (let gx = 80; gx < W - 80; gx += 46) {
+    for (let gy = 175; gy < H - 80; gy += 46) {
+      ctx.beginPath();
+      ctx.arc(gx, gy, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Header Badge
   ctx.fillStyle = pal.accentSoft;
   ctx.beginPath();
-  ctx.roundRect(104, 104, 210, 44, 22);
+  ctx.roundRect(78, 76, 250, 40, 20);
   ctx.fill();
 
   ctx.fillStyle = pal.isDark ? pal.accentHex : pal.textPrimary;
-  ctx.font = "bold 20px monospace";
-  ctx.fillText(`BENTO ${pal.code}`, 128, 133);
+  ctx.font = "bold 17px monospace";
+  ctx.fillText(`BENTO ${pal.code}`, 98, 102);
 
   ctx.fillStyle = pal.textMuted;
-  ctx.font = "600 20px system-ui, sans-serif";
-  ctx.fillText(`@${handle} · ${year}`, W - 430, 133);
+  ctx.font = "bold 17px monospace";
+  ctx.fillText(`@${handle} · ${year}`, W - 360, 102);
 
   // Title & Subtitle
   ctx.fillStyle = pal.textPrimary;
-  ctx.font = "800 48px system-ui, sans-serif";
-  ctx.fillText(pal.title, 104, 216);
+  ctx.font = "800 38px system-ui, sans-serif";
+  ctx.fillText(pal.title, 78, 166);
 
   ctx.fillStyle = pal.textMuted;
-  ctx.font = "23px system-ui, sans-serif";
-  ctx.fillText(pal.subtitle, 104, 256);
+  ctx.font = "500 19px system-ui, sans-serif";
+  ctx.fillText(pal.subtitle, 78, 198);
 
-  // Footer
+  // Footer Bar
+  ctx.strokeStyle = pal.isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.08)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(78, H - 94);
+  ctx.lineTo(W - 78, H - 94);
+  ctx.stroke();
+
   ctx.fillStyle = pal.textMuted;
-  ctx.font = "bold 18px system-ui, sans-serif";
-  ctx.fillText(`PrismIn · LinkedIn Wrapped ${year}`, 104, H - 96);
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.fillText(`PrismIn Studio · LinkedIn Wrapped ${year} (4:3 Edition)`, 78, H - 64);
 }
 
 export async function renderSingleBentoCardPng(
@@ -125,8 +183,8 @@ export async function renderSingleBentoCardPng(
 ): Promise<Blob> {
   const { analytics, narrative, sealedGoal2027 } = exp;
   const pal = BENTO_SLIDE_PALETTES[cardIndex] ?? BENTO_SLIDE_PALETTES[0];
-  const W = 1080;
-  const H = 1350;
+  const W = 1200;
+  const H = 900;
 
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -134,42 +192,72 @@ export async function renderSingleBentoCardPng(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas context unavailable");
 
-  paintCardFrame(ctx, pal, analytics.profile.handle, analytics.year);
+  paintCardFrame4x3(ctx, pal, analytics.profile.handle, analytics.year);
 
-  const avatarImg =
-    cardIndex === 0 ? await loadImage(resolveCorsSafeAvatarSrc(analytics.profile.avatarUrl)) : null;
+  const featuredPostMedia =
+    analytics.hallOfFame[0]?.imageUrl || analytics.galleryImages?.[0];
+  const [avatarImg, artImg, postPhotoImg] = await Promise.all([
+    cardIndex === 0
+      ? loadImage(resolveCorsSafeImageSrc(analytics.profile.avatarUrl))
+      : Promise.resolve(null),
+    loadImage(pal.artImageSrc),
+    cardIndex === 0 || cardIndex === 1
+      ? loadImage(resolveCorsSafeImageSrc(featuredPostMedia, pal.artImageSrc))
+      : Promise.resolve(null),
+  ]);
 
   if (cardIndex === 0) {
-    // Card 01 / 05: Identity & Real Year Totals
-    if (avatarImg) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(104, 296, 220, 220, 38);
-      ctx.clip();
-      ctx.drawImage(avatarImg, 104, 296, 220, 220);
-      ctx.restore();
-    }
-    ctx.fillStyle = pal.textPrimary;
-    ctx.font = "800 44px system-ui, sans-serif";
-    drawWrappedText(ctx, analytics.profile.name, 356, 352, 610, 52, 2);
-
-    ctx.fillStyle = pal.textMuted;
-    ctx.font = "22px system-ui, sans-serif";
-    drawWrappedText(ctx, analytics.profile.headline, 356, 434, 610, 30, 3);
-
-    // Archetype Banner
+    // Card 01 / 05 (4:3): Identity, Voice Sliders, 6 Metrics + Featured Visual
+    // Left Column (x: 78..770), Right Art Column (x: 794..1122)
     ctx.fillStyle = pal.tileBg;
     ctx.beginPath();
-    ctx.roundRect(104, 548, W - 208, 124, 26);
+    ctx.roundRect(78, 224, 692, 180, 26);
     ctx.fill();
+
+    if (avatarImg) {
+      drawCoverImage(ctx, avatarImg, 102, 246, 136, 136, 26);
+    }
     ctx.fillStyle = pal.accentHex;
-    ctx.font = "bold 20px monospace";
-    ctx.fillText(`${analytics.year} ARCHETYPE`, 136, 594);
+    ctx.font = "bold 15px monospace";
+    ctx.fillText(
+      `${narrative.archetype.title.toUpperCase()} · ${narrative.archetype.rarity.toUpperCase()}`,
+      260,
+      274
+    );
     ctx.fillStyle = pal.textPrimary;
     ctx.font = "800 32px system-ui, sans-serif";
-    ctx.fillText(`${narrative.archetype.title} (${narrative.archetype.rarity})`, 136, 642);
+    drawWrappedText(ctx, analytics.profile.name, 260, 316, 490, 36, 1);
+    ctx.fillStyle = pal.textMuted;
+    ctx.font = "18px system-ui, sans-serif";
+    drawWrappedText(ctx, analytics.profile.headline, 260, 354, 490, 24, 2);
 
-    // 6 Pure Real Stat Tiles (2 cols x 3 rows)
+    // Voice Spectrum Bars
+    const sliders = [
+      { l: "Quick read", p: analytics.sliders.quickReadPct, r: "Deep dive" },
+      { l: "Text-first", p: analytics.sliders.wordyPct, r: "Visual" },
+      { l: "Domain", p: analytics.sliders.jargonPct, r: "Plain" },
+    ];
+    sliders.forEach((s, i) => {
+      const bx = 78 + i * 236;
+      const by = 422;
+      ctx.fillStyle = pal.tileBg;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, 220, 74, 18);
+      ctx.fill();
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillText(`${s.l} ${s.p}%`, bx + 16, by + 28);
+      ctx.fillStyle = "rgba(15,23,42,0.1)";
+      ctx.beginPath();
+      ctx.roundRect(bx + 16, by + 44, 188, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = i % 2 === 0 ? pal.accentHex : pal.secondaryHex;
+      ctx.beginPath();
+      ctx.roundRect(bx + 16, by + 44, Math.max(18, (s.p / 100) * 188), 12, 6);
+      ctx.fill();
+    });
+
+    // 6 Real Stat Bento Tiles (3 cols x 2 rows)
     const stats = [
       { k: `${analytics.year} POSTS`, v: analytics.totals.posts.toLocaleString() },
       { k: "REACTIONS", v: analytics.totals.reactionsReceived.toLocaleString() },
@@ -179,220 +267,358 @@ export async function renderSingleBentoCardPng(
       { k: "CONNECTIONS", v: formatCompact(analytics.profile.connectionsCount) },
     ];
     stats.forEach((st, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const bx = 104 + col * 448;
-      const by = 702 + row * 172;
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const bx = 78 + col * 236;
+      const by = 514 + row * 134;
       ctx.fillStyle = pal.tileBg;
+      ctx.strokeStyle = pal.borderHex;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(bx, by, 424, 152, 26);
+      ctx.roundRect(bx, by, 220, 118, 22);
       ctx.fill();
-      ctx.fillStyle = pal.accentHex;
-      ctx.font = "800 52px system-ui, sans-serif";
-      ctx.fillText(st.v, bx + 32, by + 84);
-      ctx.fillStyle = pal.textMuted;
-      ctx.font = "bold 18px monospace";
-      ctx.fillText(st.k, bx + 32, by + 124);
-    });
-  } else if (cardIndex === 1) {
-    // Card 02 / 05: Top Posts & Breakout
-    ctx.fillStyle = pal.tileBg;
-    ctx.beginPath();
-    ctx.roundRect(104, 300, W - 208, 160, 28);
-    ctx.fill();
-    ctx.fillStyle = pal.accentHex;
-    if (analytics.totals.reactionsReceived > 0) {
-      ctx.font = "800 66px system-ui, sans-serif";
-      ctx.fillText(`${analytics.breakout.multiplier}×`, 140, 392);
-      ctx.fillStyle = pal.textPrimary;
-      ctx.font = "bold 26px system-ui, sans-serif";
-      ctx.fillText(`Breakout Multiplier vs ${analytics.breakout.typicalMedianReactions} median`, 310, 386);
-    } else {
-      ctx.font = "800 58px system-ui, sans-serif";
-      ctx.fillText(`${analytics.totals.posts} Posts`, 140, 392);
-      ctx.fillStyle = pal.textPrimary;
-      ctx.font = "bold 26px system-ui, sans-serif";
-      ctx.fillText(`Verified ${analytics.year} LinkedIn Highlights`, 420, 386);
-    }
+      ctx.stroke();
 
-    analytics.hallOfFame.slice(0, 3).forEach((p, idx) => {
-      const by = 496 + idx * 235;
-      ctx.fillStyle = pal.tileBg;
+      ctx.fillStyle = col % 2 === 0 ? pal.accentHex : pal.secondaryHex;
+      ctx.font = "800 38px system-ui, sans-serif";
+      ctx.fillText(st.v, bx + 20, by + 64);
+      ctx.fillStyle = pal.textMuted;
+      ctx.font = "bold 14px monospace";
+      ctx.fillText(st.k, bx + 20, by + 96);
+    });
+
+    // Right Visual Artwork Tile
+    const sideImg = postPhotoImg || artImg;
+    ctx.fillStyle = pal.tileBg;
+    ctx.strokeStyle = pal.accentHex;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(794, 224, 328, 542, 28);
+    ctx.fill();
+    ctx.stroke();
+    if (sideImg) {
+      drawCoverImage(ctx, sideImg, 810, 240, 296, 360, 20);
+    }
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 15px monospace";
+    ctx.fillText(`${analytics.year} TOP SIGNATURES`, 816, 636);
+    const emojiList = analytics.nlp.topEmojis.map((e) => e.text).slice(0, 5).join(" ") || "🚀 🎯 ⚡ ✨ 🔥";
+    ctx.fillStyle = pal.textPrimary;
+    ctx.font = "30px system-ui, sans-serif";
+    ctx.fillText(emojiList, 816, 686);
+    ctx.fillStyle = pal.textMuted;
+    ctx.font = "16px system-ui, sans-serif";
+    drawWrappedText(
+      ctx,
+      analytics.profile.location || `Verified @${analytics.profile.handle} recap`,
+      816,
+      726,
+      288,
+      24,
+      2
+    );
+  } else if (cardIndex === 1) {
+    // Card 02 / 05 (4:3): Top Posts & Breakout Sparkline
+    const heroImg = postPhotoImg || artImg;
+    if (heroImg) {
+      drawCoverImage(ctx, heroImg, 78, 224, 380, 260, 26);
+    }
+    ctx.fillStyle = pal.tileBg;
+    ctx.strokeStyle = pal.borderHex;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(480, 224, 642, 260, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 16px monospace";
+    ctx.fillText(
+      analytics.totals.reactionsReceived > 0 ? "BREAKOUT VELOCITY CURVE" : `${analytics.year} STANDOUT FEED`,
+      512,
+      264
+    );
+    ctx.fillStyle = pal.textPrimary;
+    ctx.font = "800 50px system-ui, sans-serif";
+    ctx.fillText(
+      analytics.totals.reactionsReceived > 0
+        ? `${analytics.breakout.multiplier}× Peak`
+        : `${analytics.totals.posts} Posts`,
+      512,
+      324
+    );
+
+    // Draw Breakout Sparkbars
+    const bars = analytics.breakout.bars;
+    const maxR = Math.max(1, ...bars.map((b) => b.reactions));
+    bars.forEach((b, i) => {
+      const bw = Math.floor(560 / Math.max(1, bars.length)) - 8;
+      const bx = 512 + i * (bw + 8);
+      const bh =
+        analytics.totals.reactionsReceived > 0
+          ? Math.max(16, Math.round((b.reactions / maxR) * 100))
+          : b.isPeak
+          ? 90
+          : 46;
+      ctx.fillStyle = b.isPeak ? pal.accentHex : `${pal.accentHex}55`;
       ctx.beginPath();
-      ctx.roundRect(104, by, W - 208, 208, 26);
+      ctx.roundRect(bx, 460 - bh, Math.max(10, bw), bh, 6);
       ctx.fill();
-      ctx.fillStyle = pal.accentHex;
-      ctx.font = "800 24px monospace";
+    });
+
+    // Bottom 3 Podium Cards Side-by-Side
+    analytics.hallOfFame.slice(0, 3).forEach((p, idx) => {
+      const bx = 78 + idx * 356;
+      const by = 508;
+      ctx.fillStyle = idx === 0 ? pal.accentSoft : pal.tileBg;
+      ctx.strokeStyle = idx === 0 ? pal.accentHex : pal.borderHex;
+      ctx.lineWidth = idx === 0 ? 3 : 2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, 332, 260, 24);
+      ctx.fill();
+      ctx.stroke();
+
       const d = new Date(p.date);
       const dateStr = Number.isNaN(d.getTime())
         ? String(analytics.year)
         : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
-      ctx.fillText(
-        `#${idx + 1} · ${dateStr} · ${p.reactions} REACTIONS · ${p.comments} COMMENTS`,
-        138,
-        by + 56
-      );
+      ctx.fillStyle = pal.accentHex;
+      ctx.font = "800 17px monospace";
+      ctx.fillText(`#${idx + 1} · ${dateStr} · ${p.reactions}♥`, bx + 22, by + 42);
+
       ctx.fillStyle = pal.textPrimary;
-      ctx.font = "24px system-ui, sans-serif";
-      drawWrappedText(ctx, p.excerpt, 138, by + 102, W - 280, 34, 3);
+      ctx.font = "600 19px system-ui, sans-serif";
+      drawWrappedText(ctx, p.headline || p.excerpt, bx + 22, by + 84, 288, 28, 4);
+
+      ctx.fillStyle = pal.textMuted;
+      ctx.font = "bold 15px monospace";
+      ctx.fillText(`${p.comments} comments · ${p.reposts} reposts`, bx + 22, by + 234);
     });
   } else if (cardIndex === 2) {
-    // Card 03 / 05: Writing Craft & Signature Voice
-    ctx.fillStyle = pal.tileBg;
-    ctx.beginPath();
-    ctx.roundRect(104, 300, 420, 230, 28);
-    ctx.fill();
-    ctx.fillStyle = pal.accentHex;
-    ctx.font = "800 92px system-ui, sans-serif";
-    ctx.fillText(String(narrative.writingAge.age), 144, 422);
-    ctx.fillStyle = pal.textMuted;
-    ctx.font = "bold 19px monospace";
-    ctx.fillText("WRITING AGE (YEARS)", 144, 488);
-
-    ctx.fillStyle = pal.tileBg;
-    ctx.beginPath();
-    ctx.roundRect(556, 300, 420, 230, 28);
-    ctx.fill();
-    ctx.fillStyle = pal.accentHex;
-    ctx.font = "800 72px system-ui, sans-serif";
-    ctx.fillText(analytics.nlp.signatureWord.text.toUpperCase(), 592, 418);
-    ctx.fillStyle = pal.textMuted;
-    ctx.font = "bold 19px monospace";
-    ctx.fillText(`SIGNATURE WORD · ${analytics.nlp.signatureWord.count}×`, 592, 488);
-
-    ctx.fillStyle = pal.tileBg;
-    ctx.beginPath();
-    ctx.roundRect(104, 560, W - 208, 220, 26);
-    ctx.fill();
-    ctx.fillStyle = pal.accentHex;
-    ctx.font = "bold 20px monospace";
-    ctx.fillText(
-      `EDITORIAL ROAST · ${analytics.readingFootprint.totalWords.toLocaleString()} WORDS (${analytics.readingFootprint.avgWordsPerPost}/POST)`,
-      140,
-      612
-    );
-    ctx.fillStyle = pal.textPrimary;
-    ctx.font = "25px system-ui, sans-serif";
-    drawWrappedText(ctx, narrative.writingAge.roast, 140, 662, W - 280, 36, 3);
-
-    ctx.fillStyle = pal.textPrimary;
-    ctx.font = "bold 22px monospace";
-    ctx.fillText("TOP TOPICS", 104, 836);
-    analytics.nlp.topicMetrics.slice(0, 4).forEach((t, i) => {
-      const y = 868 + i * 84;
+    // Card 03 / 05 (4:3): Writing Craft, Voice & Topic Horizontal Bars
+    // Top 3 Stat Cards + Art Card
+    const topCards = [
+      { label: "WRITING AGE", val: `${narrative.writingAge.age} yrs`, sub: "editorial maturity" },
+      { label: "READ TIME", val: `${analytics.readingFootprint.readingMinutes} min`, sub: `${analytics.readingFootprint.totalWords.toLocaleString()} words` },
+      { label: "SIGNATURE WORD", val: analytics.nlp.signatureWord.text.toUpperCase(), sub: `used ${analytics.nlp.signatureWord.count}×` },
+    ];
+    topCards.forEach((tc, i) => {
+      const bx = 78 + i * 252;
       ctx.fillStyle = pal.tileBg;
-      ctx.beginPath();
-      ctx.roundRect(104, y, W - 208, 66, 18);
-      ctx.fill();
-      ctx.fillStyle = pal.textPrimary;
-      ctx.font = "bold 24px system-ui, sans-serif";
-      ctx.fillText(`${t.topic} — ${t.postCount} posts (avg ${t.avgReactions} reactions)`, 136, y + 42);
-    });
-  } else if (cardIndex === 3) {
-    // Card 04 / 05: Posting Rhythm & Format ROI
-    ctx.fillStyle = pal.tileBg;
-    ctx.beginPath();
-    ctx.roundRect(104, 300, W - 208, 200, 28);
-    ctx.fill();
-    ctx.fillStyle = pal.accentHex;
-    ctx.font = "800 52px system-ui, sans-serif";
-    ctx.fillText(`${analytics.chronotype.luckyDay} @ ${analytics.chronotype.peakHourLabel}`, 144, 392);
-    ctx.fillStyle = pal.textMuted;
-    ctx.font = "23px system-ui, sans-serif";
-    ctx.fillText(
-      `Best ROI day: ${analytics.chronotype.bestEngagementDay} · ${analytics.chronotype.activeWeeks} active weeks`,
-      144,
-      452
-    );
-
-    // Format Efficiency
-    analytics.formatMix.slice(0, 3).forEach((f, i) => {
-      const y = 532 + i * 110;
-      ctx.fillStyle = pal.tileBg;
-      ctx.beginPath();
-      ctx.roundRect(104, y, W - 208, 92, 22);
-      ctx.fill();
-      ctx.fillStyle = pal.textPrimary;
-      ctx.font = "bold 25px system-ui, sans-serif";
-      ctx.fillText(`${f.label} — ${f.count} posts (${f.postSharePct}%)`, 140, y + 54);
-    });
-
-    // 12-Month Grid Summary
-    analytics.monthlyReel.forEach((m, i) => {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
-      const bx = 104 + col * 224;
-      const by = 880 + row * 112;
-      ctx.fillStyle = m.postCount > 0 ? pal.tileBg : pal.cardBg;
-      ctx.strokeStyle = m.postCount > 0 ? pal.accentHex : pal.borderHex;
+      ctx.strokeStyle = pal.borderHex;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(bx, by, 204, 92, 18);
+      ctx.roundRect(bx, 224, 234, 194, 24);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = pal.accentHex;
-      ctx.font = "bold 18px monospace";
-      ctx.fillText(m.monthShort, bx + 18, by + 36);
+      ctx.font = "bold 15px monospace";
+      ctx.fillText(tc.label, bx + 20, 260);
       ctx.fillStyle = pal.textPrimary;
-      ctx.font = "bold 20px system-ui, sans-serif";
-      ctx.fillText(m.postCount > 0 ? `${m.postCount}p · ${m.reactionCount}♥` : "—", bx + 18, by + 72);
+      ctx.font = tc.val.length > 8 ? "800 32px system-ui, sans-serif" : "800 46px system-ui, sans-serif";
+      ctx.fillText(tc.val, bx + 20, 336);
+      ctx.fillStyle = pal.textMuted;
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText(tc.sub, bx + 20, 384);
+    });
+
+    if (artImg) {
+      drawCoverImage(ctx, artImg, 834, 224, 288, 194, 24);
+    }
+
+    // Bottom Left: Topic Horizontal Bar Infographic
+    ctx.fillStyle = pal.tileBg;
+    ctx.strokeStyle = pal.borderHex;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(78, 442, 530, 326, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 16px monospace";
+    ctx.fillText("TOPIC DISTRIBUTION INFOGRAPHIC", 106, 482);
+
+    const maxTp = Math.max(1, ...analytics.nlp.topicMetrics.map((t) => t.postCount));
+    analytics.nlp.topicMetrics.slice(0, 4).forEach((t, i) => {
+      const ty = 516 + i * 60;
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 18px system-ui, sans-serif";
+      ctx.fillText(`${t.topic} (${t.postCount} posts · avg ${t.avgReactions}♥)`, 106, ty);
+      ctx.fillStyle = "rgba(15,23,42,0.1)";
+      ctx.beginPath();
+      ctx.roundRect(106, ty + 12, 470, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = i % 2 === 0 ? pal.accentHex : pal.secondaryHex;
+      ctx.beginPath();
+      ctx.roundRect(106, ty + 12, Math.max(28, (t.postCount / maxTp) * 470), 14, 7);
+      ctx.fill();
+    });
+
+    // Bottom Right: Editorial Roast & Signature Hashtags
+    ctx.fillStyle = pal.tileBg;
+    ctx.strokeStyle = pal.borderHex;
+    ctx.beginPath();
+    ctx.roundRect(632, 442, 490, 326, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 16px monospace";
+    ctx.fillText("EDITORIAL VOICE ROAST", 660, 482);
+    ctx.fillStyle = pal.textPrimary;
+    ctx.font = "22px system-ui, sans-serif";
+    drawWrappedText(ctx, `“${narrative.writingAge.roast}”`, 660, 526, 434, 34, 5);
+    const hashStr = analytics.nlp.topHashtags.slice(0, 4).map((h) => h.text).join("  ") || "#LinkedIn2026";
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 16px monospace";
+    drawWrappedText(ctx, hashStr, 660, 728, 434, 24, 1);
+  } else if (cardIndex === 3) {
+    // Card 04 / 05 (4:3): Posting Rhythm, Format Donut & 12-Month Heatmap
+    // Left Top: Cadence + Weekday Bar Chart (78..630)
+    ctx.fillStyle = pal.tileBg;
+    ctx.strokeStyle = pal.borderHex;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(78, 224, 552, 268, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 15px monospace";
+    ctx.fillText("PEAK LOCAL CADENCE", 106, 260);
+    ctx.fillStyle = pal.textPrimary;
+    ctx.font = "800 34px system-ui, sans-serif";
+    ctx.fillText(`${analytics.chronotype.luckyDay} @ ${analytics.chronotype.peakHourLabel}`, 106, 306);
+    ctx.fillStyle = pal.textMuted;
+    ctx.font = "17px system-ui, sans-serif";
+    ctx.fillText(`Best ROI: ${analytics.chronotype.bestEngagementDay} · ${analytics.chronotype.activeWeeks} active wks`, 106, 338);
+
+    const maxDp = Math.max(1, ...analytics.chronotype.byDay.map((d) => d.posts));
+    analytics.chronotype.byDay.forEach((d, i) => {
+      const bx = 106 + i * 70;
+      const bh = d.posts > 0 ? Math.max(14, Math.round((d.posts / maxDp) * 86)) : 6;
+      ctx.fillStyle = d.day === analytics.chronotype.luckyDay ? pal.accentHex : `${pal.accentHex}44`;
+      ctx.beginPath();
+      ctx.roundRect(bx, 452 - bh, 46, bh, 8);
+      ctx.fill();
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 14px monospace";
+      ctx.fillText(d.shortDay, bx + 8, 474);
+    });
+
+    // Middle Top: Format Mix + Right Top: 3D Rhythm Art
+    ctx.fillStyle = pal.tileBg;
+    ctx.beginPath();
+    ctx.roundRect(650, 224, 240, 268, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 15px monospace";
+    ctx.fillText("FORMAT DNA", 674, 260);
+    analytics.formatMix.slice(0, 4).forEach((f, i) => {
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 17px system-ui, sans-serif";
+      ctx.fillText(`${f.label}`, 674, 308 + i * 44);
+      ctx.fillStyle = pal.accentHex;
+      ctx.font = "bold 16px monospace";
+      ctx.fillText(`${f.postSharePct}% (${f.count})`, 674, 329 + i * 44);
+    });
+
+    if (artImg) {
+      drawCoverImage(ctx, artImg, 910, 224, 212, 268, 26);
+    }
+
+    // Bottom 12-Month Mosaic (6 cols x 2 rows)
+    analytics.monthlyReel.forEach((m, i) => {
+      const col = i % 6;
+      const row = Math.floor(i / 6);
+      const bx = 78 + col * 176;
+      const by = 516 + row * 130;
+      const active = m.postCount > 0 || Boolean(m.badge);
+      ctx.fillStyle = active ? pal.tileBg : pal.cardBg;
+      ctx.strokeStyle = active ? pal.accentHex : pal.borderHex;
+      ctx.lineWidth = active ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, 160, 114, 20);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = pal.accentHex;
+      ctx.font = "bold 16px monospace";
+      ctx.fillText(m.monthShort, bx + 16, by + 34);
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 19px system-ui, sans-serif";
+      ctx.fillText(m.postCount > 0 ? `${m.postCount}p · ${m.reactionCount}♥` : m.badge || "—", bx + 16, by + 76);
     });
   } else {
-    // Card 05 / 05: Career Orbit & 2027 Capsule
+    // Card 05 / 05 (4:3 Dark Luxury): Network Orbit, Letter & 2027 Goal
+    // Left Top Art + Network Tile
+    if (artImg) {
+      drawCoverImage(ctx, artImg, 78, 224, 270, 236, 26);
+    }
     ctx.fillStyle = pal.tileBg;
+    ctx.strokeStyle = pal.borderHex;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(104, 300, W - 208, 150, 26);
+    ctx.roundRect(370, 224, 752, 236, 26);
     ctx.fill();
+    ctx.stroke();
+
     ctx.fillStyle = pal.accentHex;
-    ctx.font = "800 44px system-ui, sans-serif";
+    ctx.font = "bold 16px monospace";
+    ctx.fillText("ORBIT & CAREER TRAJECTORY", 402, 264);
+    ctx.fillStyle = pal.textPrimary;
+    ctx.font = "800 38px system-ui, sans-serif";
     ctx.fillText(
       `${formatCompact(analytics.profile.followersCount)} Followers · ${formatCompact(analytics.profile.connectionsCount)} Connections`,
-      140,
-      376
+      402,
+      320
     );
     ctx.fillStyle = pal.textMuted;
-    ctx.font = "22px system-ui, sans-serif";
-    ctx.fillText(narrative.archetype.careerArcHeadline, 140, 424);
+    ctx.font = "20px system-ui, sans-serif";
+    drawWrappedText(ctx, narrative.archetype.careerArcHeadline, 402, 368, 690, 28, 2);
 
+    // Bottom Left: Letter (78..720), Bottom Right: 2027 Sealed Goal (742..1122)
     ctx.fillStyle = pal.tileBg;
     ctx.beginPath();
-    ctx.roundRect(104, 480, W - 208, 410, 28);
+    ctx.roundRect(78, 482, 640, 286, 26);
     ctx.fill();
-    ctx.fillStyle = pal.accentHex;
-    ctx.font = "bold 26px system-ui, sans-serif";
-    ctx.fillText(narrative.letter.salutation, 144, 540);
+    ctx.stroke();
 
+    ctx.fillStyle = pal.accentHex;
+    ctx.font = "bold 22px system-ui, sans-serif";
+    ctx.fillText(narrative.letter.salutation, 108, 528);
     ctx.fillStyle = pal.textPrimary;
-    ctx.font = "24px system-ui, sans-serif";
-    const bodyText = narrative.letter.paragraphs.slice(0, 2).join(" ");
-    drawWrappedText(ctx, bodyText, 144, 595, W - 288, 36, 6);
-
+    ctx.font = "19px system-ui, sans-serif";
+    drawWrappedText(ctx, narrative.letter.paragraphs.slice(0, 2).join(" "), 108, 570, 580, 28, 5);
     ctx.fillStyle = pal.accentHex;
-    ctx.font = "bold 21px system-ui, sans-serif";
-    ctx.fillText(`— ${narrative.letter.signOff}`, 144, 855);
+    ctx.font = "bold 17px system-ui, sans-serif";
+    ctx.fillText(`— ${narrative.letter.signOff}`, 108, 742);
 
     ctx.fillStyle = pal.tileBg;
     ctx.strokeStyle = pal.accentHex;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(104, 920, W - 208, 220, 26);
+    ctx.roundRect(742, 482, 380, 286, 26);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = pal.accentHex;
-    ctx.font = "bold 20px monospace";
-    ctx.fillText("SEALED 2027 NORTH STAR GOAL", 144, 976);
+    ctx.font = "bold 16px monospace";
+    ctx.fillText("2027 NORTH STAR GOAL", 772, 528);
     ctx.fillStyle = pal.textPrimary;
-    ctx.font = "bold 28px system-ui, sans-serif";
+    ctx.font = "bold 24px system-ui, sans-serif";
     drawWrappedText(
       ctx,
       sealedGoal2027.trim() || "Keep shipping real work in public and growing meaningful connections.",
-      144,
-      1030,
-      W - 288,
-      40,
-      3
+      772,
+      582,
+      320,
+      34,
+      5
     );
   }
 
@@ -406,7 +632,7 @@ export async function renderSingleBentoCardPng(
 
 export async function buildAllTenBentoZip(exp: WrappedExperience): Promise<Blob> {
   const zip = new JSZip();
-  const folder = zip.folder(`${exp.analytics.profile.handle}-bento-2026`);
+  const folder = zip.folder(`${exp.analytics.profile.handle}-bento-4x3-2026`);
   if (!folder) throw new Error("Failed to initialize ZIP folder");
 
   for (let i = 0; i < BENTO_SLIDE_PALETTES.length; i++) {
