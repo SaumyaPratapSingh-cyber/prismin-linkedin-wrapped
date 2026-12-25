@@ -151,14 +151,14 @@ export function computeWrappedAnalytics(
   dataset: LinkedInRawDataset,
   preferredYear = dataset.year || 2026
 ): WrappedAnalytics {
-  // Filter items for preferredYear; if zero items exist in preferredYear, fall back to all items' latest year
+  // Strict year filtering for URL-fetched profiles so 2025/older posts never leak into 2026
   const availableYears = new Set<number>();
   for (const p of dataset.posts) availableYears.add(safeDate(p.date).getFullYear());
   for (const m of dataset.messages) availableYears.add(safeDate(m.date).getFullYear());
   for (const c of dataset.commentsGiven) availableYears.add(safeDate(c.date).getFullYear());
 
   const effectiveYear =
-    availableYears.size === 0 || availableYears.has(preferredYear)
+    dataset.source === "url" || availableYears.size === 0 || availableYears.has(preferredYear)
       ? preferredYear
       : Math.max(...Array.from(availableYears));
 
@@ -192,6 +192,8 @@ export function computeWrappedAnalytics(
       reposts: p.reposts,
       score: postEngagementScore(p),
       url: p.url,
+      imageUrl: p.imageUrl,
+      topComments: p.topComments,
     }))
     .sort((a, b) => b.score - a.score || b.reactions - a.reactions);
 
@@ -754,6 +756,7 @@ export function computeWrappedAnalytics(
       milestonesCount: milestones.length,
       careerArcBeats: careerArcBeats.slice(0, 6),
     },
+    galleryImages: dataset.galleryImages,
     allPostsSorted: rankedPosts,
   };
 }

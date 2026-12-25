@@ -119,7 +119,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
       const res = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profileUrl }),
+        body: JSON.stringify({ profileUrl, year }),
       });
       const data = (await res.json()) as {
         dataset?: LinkedInRawDataset;

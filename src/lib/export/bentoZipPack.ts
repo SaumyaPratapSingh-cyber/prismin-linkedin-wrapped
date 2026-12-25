@@ -163,13 +163,33 @@ export async function renderSingleBentoCardPng(
       674
     );
 
-    // 4 Stat Tiles
-    const stats = [
-      { k: "POSTS", v: String(analytics.totals.posts) },
-      { k: "REACTIONS", v: analytics.totals.reactionsReceived.toLocaleString() },
-      { k: "COMMENTS", v: String(analytics.totals.commentsReceived) },
-      { k: "DMs + REPLIES", v: String(analytics.unseenInbox.totalDMs + analytics.totals.commentsGiven) },
-    ];
+    // 4 Stat Tiles (honest metrics: real reactions when present, else verified 2026 signals)
+    const hasExactReactions = analytics.totals.reactionsReceived > 0;
+    const stats = hasExactReactions
+      ? [
+          { k: `${analytics.year} POSTS`, v: String(analytics.totals.posts) },
+          { k: "REACTIONS", v: analytics.totals.reactionsReceived.toLocaleString() },
+          { k: "COMMENTS", v: String(analytics.totals.commentsReceived) },
+          { k: "DMs + REPLIES", v: String(analytics.unseenInbox.totalDMs + analytics.totals.commentsGiven) },
+        ]
+      : [
+          { k: `${analytics.year} POSTS`, v: String(analytics.totals.posts) },
+          {
+            k: "FOLLOWERS",
+            v: analytics.profile.followersCount
+              ? analytics.profile.followersCount.toLocaleString()
+              : "—",
+          },
+          {
+            k: analytics.totals.commentsReceived > 0 ? "COMMENTS" : "PEERS CHEERED",
+            v: String(
+              analytics.totals.commentsReceived > 0
+                ? analytics.totals.commentsReceived
+                : analytics.totals.reactionsGiven || analytics.commentDNA.mostCheeredPeople.length
+            ),
+          },
+          { k: `${analytics.year} MILESTONES`, v: String(analytics.networkOrbit.milestonesCount) },
+        ];
     stats.forEach((st, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -193,11 +213,19 @@ export async function renderSingleBentoCardPng(
     ctx.roundRect(104, 300, W - 208, 160, 28);
     ctx.fill();
     ctx.fillStyle = pal.accentHex;
-    ctx.font = "800 66px system-ui, sans-serif";
-    ctx.fillText(`${analytics.breakout.multiplier}×`, 140, 392);
-    ctx.fillStyle = pal.textPrimary;
-    ctx.font = "bold 26px system-ui, sans-serif";
-    ctx.fillText(`Breakout Multiplier vs ${analytics.breakout.typicalMedianReactions} typical reactions`, 310, 386);
+    if (analytics.totals.reactionsReceived > 0) {
+      ctx.font = "800 66px system-ui, sans-serif";
+      ctx.fillText(`${analytics.breakout.multiplier}×`, 140, 392);
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 26px system-ui, sans-serif";
+      ctx.fillText(`Breakout Multiplier vs ${analytics.breakout.typicalMedianReactions} typical reactions`, 310, 386);
+    } else {
+      ctx.font = "800 58px system-ui, sans-serif";
+      ctx.fillText(`${analytics.totals.posts} Posts`, 140, 392);
+      ctx.fillStyle = pal.textPrimary;
+      ctx.font = "bold 26px system-ui, sans-serif";
+      ctx.fillText(`Verified ${analytics.year} LinkedIn Highlights`, 420, 386);
+    }
 
     analytics.hallOfFame.slice(0, 3).forEach((p, idx) => {
       const by = 496 + idx * 230;
@@ -206,8 +234,18 @@ export async function renderSingleBentoCardPng(
       ctx.roundRect(104, by, W - 208, 204, 26);
       ctx.fill();
       ctx.fillStyle = pal.accentHex;
-      ctx.font = "800 26px monospace";
-      ctx.fillText(`#${idx + 1} · ${p.reactions} REACTIONS · ${p.comments} COMMENTS`, 138, by + 56);
+      ctx.font = "800 24px monospace";
+      const d = new Date(p.date);
+      const dateStr = Number.isNaN(d.getTime())
+        ? String(analytics.year)
+        : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).toUpperCase();
+      ctx.fillText(
+        p.reactions > 0
+          ? `#${idx + 1} · ${dateStr} · ${p.reactions} REACTIONS · ${p.comments} COMMENTS`
+          : `#${idx + 1} · ${dateStr} · ${p.format.toUpperCase()} · ${p.comments} COMMENTS`,
+        138,
+        by + 56
+      );
       ctx.fillStyle = pal.textPrimary;
       ctx.font = "24px system-ui, sans-serif";
       drawWrappedText(ctx, p.excerpt, 138, by + 102, W - 280, 34, 3);

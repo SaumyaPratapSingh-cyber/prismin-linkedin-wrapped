@@ -133,6 +133,29 @@ export function BentoExperience({
     setTimeout(() => setCopiedText(null), 1600);
   };
 
+function formatCompactCount(n?: number): string {
+  if (!n || n <= 0) return "0";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return n.toLocaleString();
+}
+
+function formatShortDate(iso?: string): string {
+  if (!iso) return "2026";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "2026";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).toUpperCase();
+}
+
+function proxyLicdnImage(raw?: string): string | null {
+  if (!raw) return null;
+  if (raw.startsWith("/") || raw.startsWith("data:")) return raw;
+  if (raw.startsWith("https://") && raw.includes(".licdn.com")) {
+    return `/api/avatar?url=${encodeURIComponent(raw)}`;
+  }
+  return null;
+}
+
   const maxBarReactions = Math.max(1, ...analytics.breakout.bars.map((b) => b.reactions));
   const maxDayPosts = Math.max(1, ...analytics.chronotype.byDay.map((d) => d.posts));
   const selectedCluster =
@@ -147,6 +170,13 @@ export function BentoExperience({
       ? (analytics.totals.commentsReceived / analytics.totals.posts).toFixed(1)
       : "0";
   const topRemixGroup = narrative.hookRemixes[0];
+  const extractedTopComments = analytics.allPostsSorted
+    .flatMap((p) => p.topComments ?? [])
+    .slice(0, 3);
+  const featuredMediaUrl =
+    proxyLicdnImage(analytics.hallOfFame[0]?.imageUrl) ||
+    proxyLicdnImage(analytics.galleryImages?.[0]);
+  const hasRealReactions = analytics.totals.reactionsReceived > 0;
 
   const renderCardBody = (idx: number, compact = false) => {
     const pal = BENTO_SLIDE_PALETTES[idx];
@@ -230,6 +260,18 @@ export function BentoExperience({
                 <p className="mt-1 line-clamp-2 text-xs leading-relaxed" style={{ color: pal.textMuted }}>
                   {analytics.profile.headline}
                 </p>
+                {(analytics.profile.location || analytics.profile.followersCount) && (
+                  <p className="mt-1 font-mono text-[10px] font-semibold" style={{ color: pal.accentHex }}>
+                    {[
+                      analytics.profile.location,
+                      analytics.profile.followersCount
+                        ? `${formatCompactCount(analytics.profile.followersCount)} followers`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -278,20 +320,39 @@ export function BentoExperience({
               ))}
             </div>
 
-            {/* Totals Bento Strip */}
+            {/* Totals Bento Strip (honest metrics: real reactions when present, else verified 2026 signals) */}
             <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-              {[
-                { k: "Posts", v: analytics.totals.posts },
-                { k: "Reactions", v: analytics.totals.reactionsReceived.toLocaleString() },
-                { k: "Comments", v: analytics.totals.commentsReceived },
-                {
-                  k: "Est. Reach",
-                  v:
-                    analytics.totals.estimatedImpressions >= 1000
-                      ? `${Math.round(analytics.totals.estimatedImpressions / 1000)}k`
-                      : analytics.totals.estimatedImpressions,
-                },
-              ].map((st) => (
+              {(hasRealReactions
+                ? [
+                    { k: `${analytics.year} Posts`, v: analytics.totals.posts },
+                    { k: "Reactions", v: analytics.totals.reactionsReceived.toLocaleString() },
+                    { k: "Comments", v: analytics.totals.commentsReceived.toLocaleString() },
+                    {
+                      k: "Est. Reach",
+                      v: formatCompactCount(analytics.totals.estimatedImpressions),
+                    },
+                  ]
+                : [
+                    { k: `${analytics.year} Posts`, v: analytics.totals.posts },
+                    {
+                      k: "Followers",
+                      v: analytics.profile.followersCount
+                        ? formatCompactCount(analytics.profile.followersCount)
+                        : "—",
+                    },
+                    {
+                      k: analytics.totals.commentsReceived > 0 ? "Comments" : "Peers Cheered",
+                      v:
+                        analytics.totals.commentsReceived > 0
+                          ? analytics.totals.commentsReceived
+                          : analytics.totals.reactionsGiven || analytics.commentDNA.mostCheeredPeople.length,
+                    },
+                    {
+                      k: `${analytics.year} Milestones`,
+                      v: analytics.networkOrbit.milestonesCount,
+                    },
+                  ]
+              ).map((st) => (
                 <div key={st.k} className="rounded-2xl p-3 backdrop-blur-md" style={glassTile}>
                   <div className="font-display text-xl font-extrabold sm:text-2xl" style={{ color: pal.accentHex }}>
                     {st.v}
@@ -311,54 +372,80 @@ export function BentoExperience({
             <div className="grid items-center gap-3 sm:grid-cols-12">
               <div className="overflow-hidden rounded-2xl border border-white/60 shadow-xs sm:col-span-5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/images/art-trophy.svg" alt="Breakout Trophy" className="h-36 w-full object-cover" />
+                <img
+                  src={featuredMediaUrl || "/images/art-trophy.svg"}
+                  alt={featuredMediaUrl ? "2026 LinkedIn post media" : "Breakout Trophy"}
+                  className="h-36 w-full object-cover"
+                />
               </div>
               <div className="rounded-2xl p-4 backdrop-blur-md sm:col-span-7" style={glassTile}>
                 <div className="font-mono text-[10px] font-bold uppercase" style={{ color: pal.accentHex }}>
-                  Breakout Multiplier
+                  {hasRealReactions ? "Breakout Multiplier" : `${analytics.year} Featured Highlights`}
                 </div>
-                <div className="mt-1 font-display text-4xl font-extrabold">
-                  {analytics.breakout.multiplier}×{" "}
-                  <span className="text-sm font-medium" style={{ color: pal.textMuted }}>
-                    vs {analytics.breakout.typicalMedianReactions} median
-                  </span>
+                <div className="mt-1 font-display text-3xl font-extrabold sm:text-4xl">
+                  {hasRealReactions ? (
+                    <>
+                      {analytics.breakout.multiplier}×{" "}
+                      <span className="text-sm font-medium" style={{ color: pal.textMuted }}>
+                        vs {analytics.breakout.typicalMedianReactions} median
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {analytics.totals.posts}{" "}
+                      <span className="text-sm font-medium" style={{ color: pal.textMuted }}>
+                        verified {analytics.year} posts
+                      </span>
+                    </>
+                  )}
                 </div>
-                <div className="mt-3 flex h-14 items-end gap-1">
-                  {analytics.breakout.bars.map((b) => (
-                    <div
-                      key={b.id}
-                      title={`${b.label}: ${b.reactions} reactions`}
-                      className="flex-1 rounded-t transition-all"
-                      style={{
-                        height: `${Math.max(18, Math.round((b.reactions / maxBarReactions) * 100))}%`,
-                        backgroundColor: b.isPeak ? pal.accentHex : "rgba(37,99,235,0.22)",
-                      }}
-                    />
-                  ))}
-                </div>
+                {analytics.breakout.bars.length > 0 && (
+                  <div className="mt-3 flex h-14 items-end gap-1">
+                    {analytics.breakout.bars.map((b) => (
+                      <div
+                        key={b.id}
+                        title={`${b.label}: ${hasRealReactions ? `${b.reactions} reactions` : "published"}`}
+                        className="flex-1 rounded-t transition-all"
+                        style={{
+                          height: hasRealReactions
+                            ? `${Math.max(18, Math.round((b.reactions / maxBarReactions) * 100))}%`
+                            : `${b.isPeak ? 90 : 48}%`,
+                          backgroundColor: b.isPeak ? pal.accentHex : "rgba(37,99,235,0.25)",
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-3">
               {analytics.hallOfFame.slice(0, 3).map((p, i) => (
-                <div
+                <a
                   key={p.id}
-                  className="flex flex-col justify-between rounded-2xl border border-white/50 p-3.5 backdrop-blur-md"
+                  href={p.url || undefined}
+                  target={p.url ? "_blank" : undefined}
+                  rel={p.url ? "noreferrer" : undefined}
+                  className="flex flex-col justify-between rounded-2xl border border-white/50 p-3.5 backdrop-blur-md transition hover:scale-[1.02]"
                   style={{
                     backgroundColor: i === 0 ? pal.accentSoft : pal.tileBg,
                   }}
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px] font-bold" style={{ color: pal.accentHex }}>
-                    <span>#{i + 1} · {p.format.toUpperCase()}</span>
-                    <span>{p.reactions}♥</span>
+                  <div className="flex items-center justify-between font-mono text-[10px] font-bold" style={{ color: pal.accentHex }}>
+                    <span>#{i + 1} · {formatShortDate(p.date)}</span>
+                    <span>{p.reactions > 0 ? `${p.reactions}♥` : p.format.toUpperCase()}</span>
                   </div>
                   <p className="mt-2 line-clamp-3 text-xs font-medium leading-snug">
                     {p.headline}
                   </p>
                   <div className="mt-2 font-mono text-[10px]" style={{ color: pal.textMuted }}>
-                    {p.comments} comments · {p.reposts} reposts
+                    {p.comments > 0 || p.reposts > 0
+                      ? `${p.comments} comments · ${p.reposts} reposts`
+                      : p.url
+                        ? "Open on LinkedIn ↗"
+                        : `${analytics.year} Highlight`}
                   </div>
-                </div>
+                </a>
               ))}
             </div>
           </div>
@@ -574,7 +661,9 @@ export function BentoExperience({
                 {analytics.formatMix.slice(0, 4).map((f) => (
                   <div key={f.format} className="flex items-center justify-between text-xs">
                     <span className="font-bold">{f.label} ({f.count})</span>
-                    <span style={{ color: pal.textMuted }}>{f.engagementSharePct}% reach</span>
+                    <span style={{ color: pal.textMuted }}>
+                      {hasRealReactions ? `${f.engagementSharePct}% reach` : `${f.postSharePct}% share`}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -593,20 +682,34 @@ export function BentoExperience({
               <div className="grid grid-cols-2 gap-2 text-center sm:col-span-7">
                 <div className="rounded-2xl p-3 backdrop-blur-md" style={glassTile}>
                   <div className="font-display text-xl font-extrabold" style={{ color: pal.accentHex }}>
-                    {analytics.unseenInbox.totalDMs > 0 ? analytics.unseenInbox.totalDMs : avgReactionsPerPost}
+                    {analytics.unseenInbox.totalDMs > 0
+                      ? analytics.unseenInbox.totalDMs
+                      : hasRealReactions
+                        ? avgReactionsPerPost
+                        : analytics.totals.reactionsGiven}
                   </div>
                   <div className="text-[10px] font-semibold" style={{ color: pal.textMuted }}>
-                    {analytics.unseenInbox.totalDMs > 0 ? "Direct messages" : "Avg reactions / post"}
+                    {analytics.unseenInbox.totalDMs > 0
+                      ? "Direct messages"
+                      : hasRealReactions
+                        ? "Avg reactions / post"
+                        : "Posts liked"}
                   </div>
                 </div>
                 <div className="rounded-2xl p-3 backdrop-blur-md" style={glassTile}>
                   <div className="font-display text-xl font-extrabold" style={{ color: pal.accentHex }}>
                     {analytics.unseenInbox.totalDMs > 0
                       ? `${analytics.unseenInbox.medianReplyMinutes}m`
-                      : avgCommentsPerPost}
+                      : analytics.totals.commentsReceived > 0
+                        ? avgCommentsPerPost
+                        : analytics.commentDNA.mostCheeredPeople.length}
                   </div>
                   <div className="text-[10px] font-semibold" style={{ color: pal.textMuted }}>
-                    {analytics.unseenInbox.totalDMs > 0 ? "Median reply" : "Avg comments / post"}
+                    {analytics.unseenInbox.totalDMs > 0
+                      ? "Median reply"
+                      : analytics.totals.commentsReceived > 0
+                        ? "Avg comments / post"
+                        : "Peers cheered"}
                   </div>
                 </div>
                 <div className="rounded-2xl p-3 backdrop-blur-md" style={glassTile}>
@@ -614,14 +717,18 @@ export function BentoExperience({
                     {analytics.totals.commentsGiven || analytics.totals.commentsReceived}
                   </div>
                   <div className="text-[10px] font-semibold" style={{ color: pal.textMuted }}>
-                    {analytics.totals.commentsGiven > 0 ? "Comments given" : "Comments sparked"}
+                    {analytics.totals.commentsGiven > 0 ? "Activities" : "Comments sparked"}
                   </div>
                 </div>
                 <div className="rounded-2xl p-3 backdrop-blur-md" style={glassTile}>
                   <div className="font-display text-xl font-extrabold" style={{ color: pal.accentHex }}>
-                    {analytics.totals.repostsReceived}
+                    {analytics.totals.repostsReceived > 0
+                      ? analytics.totals.repostsReceived
+                      : analytics.networkOrbit.milestonesCount}
                   </div>
-                  <div className="text-[10px] font-semibold" style={{ color: pal.textMuted }}>Reposts amplified</div>
+                  <div className="text-[10px] font-semibold" style={{ color: pal.textMuted }}>
+                    {analytics.totals.repostsReceived > 0 ? "Reposts amplified" : `${analytics.year} Milestones`}
+                  </div>
                 </div>
               </div>
             </div>
@@ -640,6 +747,36 @@ export function BentoExperience({
                       </span>
                       <span className="font-mono text-[11px]" style={{ color: pal.accentHex }}>
                         {c.messageCount} msgs
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : extractedTopComments.length > 0 ? (
+              <div className="rounded-2xl p-4 backdrop-blur-md" style={glassTile}>
+                <div className="font-mono text-[10px] font-bold uppercase" style={{ color: pal.accentHex }}>
+                  Real Public Comments ({analytics.year})
+                </div>
+                <div className="mt-2 space-y-2">
+                  {extractedTopComments.slice(0, 2).map((c, i) => (
+                    <div key={i} className="rounded-xl bg-white px-3 py-2 text-xs shadow-xs">
+                      <div className="font-bold" style={{ color: pal.accentHex }}>{c.author}</div>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-700">“{c.text}”</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : analytics.commentDNA.mostCheeredPeople.length > 0 ? (
+              <div className="rounded-2xl p-4 backdrop-blur-md" style={glassTile}>
+                <div className="font-mono text-[10px] font-bold uppercase" style={{ color: pal.accentHex }}>
+                  Peers Cheered in {analytics.year}
+                </div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {analytics.commentDNA.mostCheeredPeople.slice(0, 4).map((peer, i) => (
+                    <div key={i} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs shadow-xs">
+                      <span className="truncate font-bold">{peer.name}</span>
+                      <span className="font-mono text-[10px]" style={{ color: pal.accentHex }}>
+                        {peer.count}× liked
                       </span>
                     </div>
                   ))}
@@ -682,20 +819,45 @@ export function BentoExperience({
               </div>
               <div className="rounded-2xl p-4 backdrop-blur-md sm:col-span-7" style={glassTile}>
                 <div className="font-mono text-[10px] font-bold uppercase" style={{ color: pal.accentHex }}>
-                  2026 Orbit Growth
+                  {analytics.totals.connectionsAdded > 0 ? `${analytics.year} Orbit Growth` : `${analytics.year} Network Footprint`}
                 </div>
                 <div className="mt-1 font-display text-3xl font-extrabold">
-                  +{analytics.totals.connectionsAdded} Connections
+                  {analytics.totals.connectionsAdded > 0
+                    ? `+${analytics.totals.connectionsAdded} Connections`
+                    : analytics.profile.followersCount
+                      ? `${formatCompactCount(analytics.profile.followersCount)} Followers`
+                      : `${analytics.networkOrbit.milestonesCount} Milestones`}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {analytics.networkOrbit.topCompanies.slice(0, 4).map((co) => (
-                    <span key={co.name} className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold shadow-xs">
-                      {co.name} +{co.count}
-                    </span>
-                  ))}
+                  {analytics.networkOrbit.topCompanies.length > 0
+                    ? analytics.networkOrbit.topCompanies.slice(0, 4).map((co) => (
+                        <span key={co.name} className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold shadow-xs">
+                          {co.name} +{co.count}
+                        </span>
+                      ))
+                    : (analytics.profile.skills ?? []).slice(0, 4).map((sk) => (
+                        <span key={sk} className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold shadow-xs">
+                          {sk}
+                        </span>
+                      ))}
                 </div>
               </div>
             </div>
+
+            {analytics.galleryImages && analytics.galleryImages.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {analytics.galleryImages.slice(0, 3).map((imgUrl, i) => {
+                  const proxied = proxyLicdnImage(imgUrl);
+                  if (!proxied) return null;
+                  return (
+                    <div key={i} className="overflow-hidden rounded-xl border border-white/60 shadow-xs">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={proxied} alt={`LinkedIn ${analytics.year} visual ${i + 1}`} className="h-20 w-full object-cover" />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="space-y-2">
               {analytics.networkOrbit.careerArcBeats.slice(0, 3).map((b) => (

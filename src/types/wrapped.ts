@@ -17,10 +17,18 @@ export interface LinkedInProfileInfo {
   headline: string;
   handle: string;
   avatarUrl?: string;
+  bannerUrl?: string;
   location?: string;
   openToWork?: boolean;
   followersCount?: number;
   connectionsCount?: number;
+  skills?: string[];
+}
+
+export interface LinkedInPostComment {
+  author: string;
+  text: string;
+  url?: string;
 }
 
 export interface LinkedInPostItem {
@@ -33,9 +41,11 @@ export interface LinkedInPostItem {
   reposts: number;
   impressions?: number;
   url?: string;
+  imageUrl?: string;
   mediaCount?: number;
   topics?: string[];
   topCommenter?: string;
+  topComments?: LinkedInPostComment[];
 }
 
 export interface LinkedInCommentGiven {
@@ -81,6 +91,7 @@ export interface LinkedInRawDataset {
   messages: LinkedInMessageItem[];
   connections: LinkedInConnectionItem[];
   milestones: LinkedInMilestoneItem[];
+  galleryImages?: string[];
   capabilities: {
     hasPosts: boolean;
     hasExactEngagement: boolean;
@@ -102,6 +113,8 @@ export interface RankedPostSummary {
   reposts: number;
   score: number;
   url?: string;
+  imageUrl?: string;
+  topComments?: LinkedInPostComment[];
 }
 
 export interface MonthReelPoint {
@@ -269,6 +282,7 @@ export interface WrappedAnalytics {
     milestonesCount: number;
     careerArcBeats: CareerArcBeat[];
   };
+  galleryImages?: string[];
   allPostsSorted: RankedPostSummary[];
 }
 

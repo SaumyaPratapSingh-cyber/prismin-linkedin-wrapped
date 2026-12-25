@@ -19,7 +19,12 @@ export async function GET(request: Request) {
   }
 
   try {
-    const res = await fetch(url, { next: { revalidate: 86400 } });
+    const res = await fetch(url, {
+      headers: {
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+      },
+      next: { revalidate: 86400 },
+    });
     if (!res.ok) return NextResponse.json({ error: "Upstream unavailable" }, { status: 502 });
 
     const contentType = res.headers.get("content-type") || "image/jpeg";
@@ -28,7 +33,7 @@ export async function GET(request: Request) {
     }
 
     const buf = await res.arrayBuffer();
-    if (buf.byteLength > 2 * 1024 * 1024) {
+    if (buf.byteLength > 5 * 1024 * 1024) {
       return NextResponse.json({ error: "Image too large" }, { status: 413 });
     }
 
