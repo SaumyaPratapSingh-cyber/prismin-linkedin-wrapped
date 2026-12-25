@@ -38,7 +38,6 @@ import {
 } from "lucide-react";
 import type { RankedPostSummary, WrappedExperience } from "@/types/wrapped";
 import { BENTO_SLIDE_PALETTES } from "@/lib/slidePalettes";
-import { buildAllTenBentoZip, renderSingleBentoCardPng } from "@/lib/export/bentoZipPack";
 import {
   buildExactBentoImagePdfFromNodes,
   buildExactBentoZipFromNodes,
@@ -101,7 +100,7 @@ function formatShortDate(iso?: string): string {
 
 /** Unicode-safe truncation preventing broken surrogate pairs (``) on emojis */
 function safeTruncate(input: string, maxChars: number): string {
-  const clean = input.replace(/\s+/g, " ").trim();
+  const clean = input.replace(/\uFFFD/g, "").replace(/\s+/g, " ").trim();
   const chars = Array.from(clean);
   if (chars.length <= maxChars) return clean;
   return `${chars.slice(0, maxChars).join("").trim()}...`;
@@ -147,6 +146,7 @@ export function BentoExperience({
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [busyExport, setBusyExport] = useState<"zip" | "png" | "pdf" | "poster" | null>(null);
   const [exportStageOpen, setExportStageOpen] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [moreExportsOpen, setMoreExportsOpen] = useState(false);
   const exportNodeRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -200,7 +200,7 @@ export function BentoExperience({
       await new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       });
-      await new Promise((r) => window.setTimeout(r, 60));
+      await new Promise((r) => window.setTimeout(r, 150));
       const nodes = BENTO_SLIDE_PALETTES.map((_, idx) => exportNodeRefs.current[idx]).filter(
         (n): n is HTMLDivElement => Boolean(n)
       );
@@ -213,61 +213,56 @@ export function BentoExperience({
     }
   };
 
-  const handleDownloadZip = async () => {
-    setBusyExport("zip");
+  const runCapturedExport = async (
+    kind: "zip" | "png" | "pdf" | "poster",
+    task: (nodes: HTMLDivElement[]) => Promise<void>
+  ) => {
+    setExportError(null);
+    setBusyExport(kind);
     try {
-      const blob = await runWithExportStage((nodes) =>
-        buildExactBentoZipFromNodes(nodes, slug)
-      ).catch(() => buildAllTenBentoZip(experience));
-      downloadBlob(blob, `${slug}-5-bento-cards-2026.zip`);
-      soundEngine.playChime("unlock");
+      await runWithExportStage(task);
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "Could not capture 16:9 Bento studio image. Please try again."
+      );
     } finally {
       setBusyExport(null);
     }
   };
 
-  const handleDownloadPdf = async () => {
-    setBusyExport("pdf");
-    try {
-      const pdfBytes = await runWithExportStage((nodes) =>
-        buildExactBentoImagePdfFromNodes(nodes)
-      );
+  const handleDownloadZip = () =>
+    runCapturedExport("zip", async (nodes) => {
+      const blob = await buildExactBentoZipFromNodes(nodes, slug);
+      downloadBlob(blob, `${slug}-5-bento-cards-2026.zip`);
+      soundEngine.playChime("unlock");
+    });
+
+  const handleDownloadPdf = () =>
+    runCapturedExport("pdf", async (nodes) => {
+      const pdfBytes = await buildExactBentoImagePdfFromNodes(nodes);
       downloadBlob(
         new Blob([Uint8Array.from(pdfBytes)], { type: "application/pdf" }),
         `${slug}-bento-deck-2026.pdf`
       );
       soundEngine.playChime("unlock");
-    } finally {
-      setBusyExport(null);
-    }
-  };
+    });
 
-  const handleDownloadMegaPoster = async () => {
-    setBusyExport("poster");
-    try {
-      const blob = await runWithExportStage((nodes) =>
-        buildExactMegaPosterFromNodes(nodes)
-      );
+  const handleDownloadMegaPoster = () =>
+    runCapturedExport("poster", async (nodes) => {
+      const blob = await buildExactMegaPosterFromNodes(nodes);
       downloadBlob(blob, `${slug}-all-5-bento-poster-2026.png`);
       soundEngine.playChime("unlock");
-    } finally {
-      setBusyExport(null);
-    }
-  };
+    });
 
-  const handleDownloadCurrentPng = async (targetIdx = slideIdx) => {
-    setBusyExport("png");
-    try {
-      const blob = await runWithExportStage((nodes) =>
-        captureSingleCardPngBlob(nodes[targetIdx])
-      ).catch(() => renderSingleBentoCardPng(experience, targetIdx));
+  const handleDownloadCurrentPng = (targetIdx = slideIdx) =>
+    runCapturedExport("png", async (nodes) => {
+      const blob = await captureSingleCardPngBlob(nodes[targetIdx]);
       const num = String(targetIdx + 1).padStart(2, "0");
       downloadBlob(blob, `${slug}-bento-${num}-2026.png`);
       soundEngine.playChime("step");
-    } finally {
-      setBusyExport(null);
-    }
-  };
+    });
 
   const copyString = (txt: string) => {
     navigator.clipboard?.writeText(txt).catch(() => {});
@@ -2129,28 +2124,65 @@ export function BentoExperience({
         onExactPoster={handleDownloadMegaPoster}
       />
 
-      {/* Offscreen 1:1 Studio Render Stage — guarantees downloaded PNGs & PDF pages look identical to screen */}
-      {exportStageOpen && (
+      {exportError && (
         <div
-          aria-hidden="true"
-          className="pointer-events-none fixed left-[-99999px] top-0 z-[-1] w-[1188px]"
+          role="alert"
+          className="fixed bottom-5 right-5 z-[65] flex max-w-md items-start gap-3 rounded-2xl border border-rose-300/40 bg-slate-950/95 px-4 py-3 text-xs text-rose-100 shadow-2xl backdrop-blur-md"
         >
-          {BENTO_SLIDE_PALETTES.map((pal, idx) => (
-            <div
-              key={pal.code}
-              ref={(el) => {
-                exportNodeRefs.current[idx] = el;
-              }}
-              className="w-[1188px] p-6"
-              style={{
-                background: pal.backdropBg,
-                color: pal.textPrimary,
-              }}
-            >
-              {renderCardBody(idx, true)}
-            </div>
-          ))}
+          <div className="flex-1">
+            <p className="font-semibold text-rose-200">16:9 Studio Export Interrupted</p>
+            <p className="mt-0.5 text-rose-100/80">{exportError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExportError(null)}
+            className="rounded-lg border border-white/15 px-2 py-1 text-[11px] font-medium text-white/80 hover:bg-white/10"
+          >
+            Dismiss
+          </button>
         </div>
+      )}
+
+      {/* Active-viewport 1:1 16:9 Studio Render Stage — guarantees downloaded PNGs & PDF pages match screen */}
+      {exportStageOpen && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed left-0 top-0 z-[55] w-[1280px]"
+          >
+            {BENTO_SLIDE_PALETTES.map((pal, idx) => (
+              <div
+                key={pal.code}
+                ref={(el) => {
+                  exportNodeRefs.current[idx] = el;
+                }}
+                className="flex min-h-[720px] w-[1280px] items-center justify-center p-6"
+                style={{
+                  background: pal.backdropBg,
+                  color: pal.textPrimary,
+                }}
+              >
+                <div className="w-full">{renderCardBody(idx, true)}</div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-md"
+          >
+            <div className="flex flex-col items-center gap-3 rounded-3xl border border-white/15 bg-slate-900/90 px-8 py-6 text-center text-white shadow-2xl">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/25 border-t-amber-300" />
+              <p className="text-sm font-semibold tracking-tight">
+                Capturing exact 16:9 Studio Bento...
+              </p>
+              <p className="text-xs text-slate-300">
+                Rendering live cards, charts &amp; LinkedIn media at 2x resolution
+              </p>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

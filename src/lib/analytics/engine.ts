@@ -65,20 +65,26 @@ function median(values: number[]): number {
   return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+function safeUnicodeSlice(text: string, maxChars: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= maxChars) return text;
+  return `${chars.slice(0, maxChars).join("").trimEnd()}...`;
+}
+
 function makeHeadline(text: string): string {
   const firstLine =
     text
       .split(/\r?\n/)
       .map((l) => l.trim())
       .find((l) => l.length > 0) ?? "Untitled LinkedIn post";
-  if (firstLine.length <= 78) return firstLine;
-  return `${firstLine.slice(0, 75).trimEnd()}...`;
+  if (Array.from(firstLine).length <= 78) return firstLine;
+  return safeUnicodeSlice(firstLine, 75);
 }
 
 function makeExcerpt(text: string, maxLen = 140): string {
   const compact = text.replace(/\s+/g, " ").trim();
-  if (compact.length <= maxLen) return compact;
-  return `${compact.slice(0, maxLen - 3).trimEnd()}...`;
+  if (Array.from(compact).length <= maxLen) return compact;
+  return safeUnicodeSlice(compact, maxLen - 3);
 }
 
 function postEngagementScore(post: LinkedInPostItem): number {
