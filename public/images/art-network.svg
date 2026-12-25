@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" role="img" aria-label="3D Network Orbit Illustration">
+  <defs>
+    <linearGradient id="nBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0fdfa" />
+      <stop offset="100%" stop-color="#ccfbf1" />
+    </linearGradient>
+    <radialGradient id="nOrb" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#5eead4" />
+      <stop offset="65%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#115e59" />
+    </radialGradient>
+  </defs>
+  <rect width="360" height="280" rx="28" fill="url(#nBg)" />
+  <ellipse cx="180" cy="140" rx="134" ry="52" transform="rotate(-14 180 140)" fill="none" stroke="#0f766e" stroke-opacity="0.3" stroke-width="2.5" stroke-dasharray="6 5" />
+  <ellipse cx="180" cy="140" rx="98" ry="88" fill="none" stroke="#14b8a6" stroke-opacity="0.3" stroke-width="2" />
+  <circle cx="180" cy="140" r="44" fill="url(#nOrb)" />
+  <circle cx="164" cy="122" r="12" fill="#ffffff" opacity="0.3" />
+  <circle cx="76" cy="164" r="16" fill="#0f766e" />
+  <circle cx="284" cy="112" r="18" fill="#14b8a6" />
+  <circle cx="218" cy="214" r="14" fill="#fb923c" />
+  <circle cx="122" cy="70" r="13" fill="#2563eb" />
+</svg>

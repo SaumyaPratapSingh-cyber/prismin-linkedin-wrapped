@@ -1,0 +1,810 @@
+"use client";
+
+import React, { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowRight,
+  ChevronDown,
+  Cpu,
+  Download,
+  FileArchive,
+  Laptop,
+  Link2,
+  Smartphone,
+  Sparkles,
+  X,
+} from "lucide-react";
+import type { LinkedInRawDataset, ThemeId, WrappedExperience } from "@/types/wrapped";
+import { DEMO_PERSONAS } from "@/lib/data/demoPersonas";
+import { BENTO_SLIDE_PALETTES } from "@/lib/slidePalettes";
+import { parsePastedActivityText } from "@/lib/ingestion/pasteParser";
+import { computeWrappedAnalytics } from "@/lib/analytics/engine";
+import { generateLocalNarrative } from "@/lib/ai/fallbackCopywriter";
+import { soundEngine } from "@/lib/audio/soundEngine";
+import { PrismLogo } from "./PrismLogo";
+
+interface LandingPortalProps {
+  onLaunchExperience: (exp: WrappedExperience) => void;
+}
+
+const FAQ_ITEMS = [
+  {
+    q: "Do I need to sign in or share my LinkedIn password?",
+    a: "Never. PrismIn does not require a LinkedIn login or OAuth password access. You simply paste your public LinkedIn profile or company URL to generate your 10-card Bento Wrapped.",
+  },
+  {
+    q: "What if a public profile has limited visibility without logging in?",
+    a: "Some LinkedIn accounts restrict external post previews to signed-in connections. Whenever LinkedIn limits automatic reading for a link, PrismIn lets you copy-paste your Activity text directly in one step so every card still builds cleanly in seconds.",
+  },
+  {
+    q: "What formats can I download besides images?",
+    a: "With one click you can download all 10 high-resolution (1080×1350) Bento PNG cards inside a single .ZIP archive, save any individual PNG card, export a 10-slide LinkedIn PDF Carousel, render an animated Motion Video Reel, generate an interactive HTML Time Capsule, or export an SVG README badge and Markdown Brag-Doc.",
+  },
+  {
+    q: "Can I customize my portrait or 2027 goal before downloading?",
+    a: "Yes. Open Card 01 to upload a custom portrait photo, or type your sealed 2027 goal at the bottom of Card 10 — every PNG and .ZIP export updates automatically with your edits.",
+  },
+  {
+    q: "Is my data stored publicly anywhere?",
+    a: "No. Everything is processed strictly to render your Bento experience, and every .ZIP, PNG, PDF, Video Reel, and HTML Time Capsule exports directly inside your own browser.",
+  },
+];
+
+export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
+  const [profileUrl, setProfileUrl] = useState("");
+  const [year, setYear] = useState<number>(2026);
+  const [guideDevice, setGuideDevice] = useState<"desktop" | "mobile">("desktop");
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+
+  // Clean inline activity helper if LinkedIn limits public reading for a URL
+  const [pasteDrawerOpen, setPasteDrawerOpen] = useState(false);
+  const [pastedName, setPastedName] = useState("");
+  const [pastedHeadline, setPastedHeadline] = useState("");
+  const [pastedHandle, setPastedHandle] = useState("");
+  const [pastedPosts, setPastedPosts] = useState("");
+  const [pastedAvatar, setPastedAvatar] = useState<string | undefined>(undefined);
+
+  const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [heroPaletteIdx, setHeroPaletteIdx] = useState(0);
+
+  const heroPalette = BENTO_SLIDE_PALETTES[heroPaletteIdx] ?? BENTO_SLIDE_PALETTES[0];
+
+  const synthesizeAndLaunch = async (dataset: LinkedInRawDataset, theme: ThemeId = "cobalt") => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setLoadingMsg("Building your 10 Bento Cards...");
+    try {
+      const analytics = computeWrappedAnalytics(dataset, year);
+      let narrative = generateLocalNarrative(analytics);
+
+      try {
+        const res = await fetch("/api/synthesize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ analytics }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { narrative?: typeof narrative };
+          if (data.narrative) narrative = data.narrative;
+        }
+      } catch {
+        // Local engine guarantees uninterrupted synthesis
+      }
+
+      soundEngine.playChime("unlock");
+      onLaunchExperience({
+        analytics,
+        narrative,
+        themeId: theme,
+        privacyShield: false,
+        sealedGoal2027: "",
+      });
+    } finally {
+      setLoadingMsg(null);
+    }
+  };
+
+  const handleUrlSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profileUrl.trim()) {
+      document.getElementById("hero-url-input")?.focus();
+      return;
+    }
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setLoadingMsg("Fetching LinkedIn profile...");
+    try {
+      const res = await fetch("/api/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileUrl }),
+      });
+      const data = (await res.json()) as {
+        dataset?: LinkedInRawDataset;
+        needsPostsInput?: boolean;
+        handle?: string;
+        profileHint?: { name: string; headline: string; avatarUrl?: string };
+        message?: string;
+        error?: string;
+      };
+
+      if (data.dataset) {
+        await synthesizeAndLaunch(data.dataset, "cobalt");
+        return;
+      }
+
+      setLoadingMsg(null);
+      if (data.needsPostsInput) {
+        setPastedHandle(data.handle || "");
+        if (data.profileHint?.name) setPastedName(data.profileHint.name);
+        if (data.profileHint?.headline) setPastedHeadline(data.profileHint.headline);
+        setPastedAvatar(data.profileHint?.avatarUrl);
+        setInfoMsg(
+          data.message ||
+            "LinkedIn restricts public post previews for this URL without logging in. Paste your recent LinkedIn Activity posts below once to build all 10 Bento Cards immediately."
+        );
+        setPasteDrawerOpen(true);
+        return;
+      }
+
+      setErrorMsg(data.error || "Please enter a valid LinkedIn profile URL.");
+    } catch {
+      setLoadingMsg(null);
+      setErrorMsg("Unable to reach the lookup endpoint right now.");
+    }
+  };
+
+  const handlePastePostsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pastedPosts.trim()) {
+      setErrorMsg("Paste your LinkedIn Activity text or post snippets below to build all 10 cards.");
+      return;
+    }
+    const dataset = parsePastedActivityText({
+      name: pastedName || "LinkedIn Creator",
+      headline: pastedHeadline,
+      handle: pastedHandle || "linkedin-creator",
+      avatarUrl: pastedAvatar,
+      rawText: pastedPosts,
+      year,
+    });
+    if (dataset.posts.length === 0) {
+      setErrorMsg("Could not detect post paragraphs. Paste your full posts or activity text.");
+      return;
+    }
+    setPasteDrawerOpen(false);
+    await synthesizeAndLaunch(dataset, "cobalt");
+  };
+
+  const heroArtSrc =
+    heroPaletteIdx % 4 === 0
+      ? "/images/art-capsule.jpg"
+      : heroPaletteIdx % 4 === 1
+      ? "/images/art-trophy.svg"
+      : heroPaletteIdx % 4 === 2
+      ? "/images/art-craft.svg"
+      : "/images/art-dm.svg";
+
+  return (
+    <div className="bg-studio-prism min-h-screen text-slate-950">
+      {/* Sticky Glass Studio Navbar */}
+      <header className="sticky top-0 z-40 border-b border-slate-900/10 bg-[#faf7f2]/80 backdrop-blur-xl">
+        <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-8">
+          <a href="#" className="inline-flex items-center gap-2.5">
+            <PrismLogo size={32} />
+            <span className="font-display text-xl font-extrabold tracking-tight text-slate-950">
+              PrismIn
+            </span>
+            <span className="hidden rounded-full border border-slate-900/10 bg-white/90 px-2.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 sm:inline">
+              {year} EDITION
+            </span>
+          </a>
+
+          <div className="flex items-center gap-5 text-xs font-bold text-slate-700">
+            <a href="#how-to-get-yours" className="hidden transition hover:text-slate-950 md:inline">
+              How to get yours
+            </a>
+            <a href="#process" className="hidden transition hover:text-slate-950 md:inline">
+              Process
+            </a>
+            <a href="#bento-collection" className="hidden transition hover:text-slate-950 sm:inline">
+              10 Bento Cards
+            </a>
+            <a href="#faq" className="hidden transition hover:text-slate-950 sm:inline">
+              FAQ
+            </a>
+            <button
+              type="button"
+              onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#ff5c39]"
+            >
+              Try Sample
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </nav>
+      </header>
+
+      {/* SECTION 1: HERO WITH CLAY-INSPIRED PORTRAIT CARD & COLOR-SHIFTING BENTO PREVIEW */}
+      <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-16 pt-10 sm:px-8 lg:grid-cols-12 lg:pb-24 lg:pt-14">
+        {/* Left: Headline + Single Paste URL Bar */}
+        <div className="lg:col-span-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-900/10 bg-white/90 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wide text-slate-700 shadow-xs backdrop-blur-md">
+            <Sparkles className="h-3.5 w-3.5 text-[#ff5c39]" />
+            NO SIGN-IN · PASTE URL → DOWNLOAD 10-CARD BENTO .ZIP
+          </div>
+
+          <h1 className="mt-5 font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-slate-950 sm:text-6xl">
+            Your {year} LinkedIn,
+            <br />
+            unfolded as{" "}
+            <span
+              className="font-normal italic text-[#ff5c39]"
+              style={{ fontFamily: "var(--font-editorial), Georgia, serif" }}
+            >
+              living bento art.
+            </span>
+          </h1>
+
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
+            Drop any LinkedIn profile link to turn posts, portrait visuals, writing age, and career
+            wins into <strong>10 color-shifting glassmorphic Bento cards</strong> — downloadable in
+            one click as a <code>.ZIP</code> pack, crisp PNGs, PDF carousel, or video reel.
+          </p>
+
+          {/* Clean Single-Row URL Command Bar */}
+          <form onSubmit={handleUrlSubmit} className="mt-7 max-w-xl">
+            <div className="flex flex-col gap-2 rounded-2xl border border-slate-900/15 bg-white/95 p-2 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.16)] backdrop-blur-xl sm:flex-row sm:items-center">
+              <input
+                id="hero-url-input"
+                type="text"
+                value={profileUrl}
+                onChange={(e) => setProfileUrl(e.target.value)}
+                placeholder="Paste LinkedIn profile URL (linkedin.com/in/your-name)"
+                className="flex-1 bg-transparent px-3.5 py-2.5 text-sm font-medium text-slate-950 placeholder:text-slate-400 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={Boolean(loadingMsg)}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111318] px-6 py-3.5 text-xs font-extrabold text-white transition hover:bg-[#ff5c39] disabled:opacity-60"
+              >
+                <span>{loadingMsg || "Unwrap 2026"}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </form>
+
+          {errorMsg && (
+            <div className="mt-3 max-w-xl rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Clean Compact Inline Activity Helper when public preview is limited */}
+          <AnimatePresence>
+            {pasteDrawerOpen && (
+              <motion.form
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                onSubmit={handlePastePostsSubmit}
+                className="mt-4 max-w-xl overflow-hidden rounded-3xl border border-slate-900/15 bg-white/95 p-5 shadow-xl backdrop-blur-xl"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-950">
+                    {infoMsg}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss"
+                    onClick={() => setPasteDrawerOpen(false)}
+                    className="shrink-0 rounded-full border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={pastedName}
+                    onChange={(e) => setPastedName(e.target.value)}
+                    placeholder="Display Name"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium outline-none focus:border-[#ff5c39] focus:bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={pastedHeadline}
+                    onChange={(e) => setPastedHeadline(e.target.value)}
+                    placeholder="Headline / Role"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium outline-none focus:border-[#ff5c39] focus:bg-white"
+                  />
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={pastedPosts}
+                  onChange={(e) => setPastedPosts(e.target.value)}
+                  placeholder="Open your LinkedIn Activity tab → press Ctrl+A then Ctrl+C → paste here all at once!"
+                  className="mt-2.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium outline-none focus:border-[#ff5c39] focus:bg-white"
+                />
+
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-slate-500">
+                    Supports bulk Activity copy-paste in one shot.
+                  </span>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#ff5c39]"
+                  >
+                    Generate 10 Bento Cards <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
+
+          {/* Clean Sub-Row */}
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
+            <button
+              type="button"
+              onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
+              className="inline-flex items-center gap-1.5 font-bold text-slate-950 transition hover:text-[#ff5c39]"
+            >
+              Explore Live 10-Card Sample →
+            </button>
+            <span className="text-slate-300">•</span>
+            <span>Works for Personal Profiles &amp; Company Pages</span>
+            <select
+              aria-label="Year"
+              value={year}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="ml-auto rounded-full border border-slate-900/10 bg-white/90 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-700 outline-none"
+            >
+              <option value={2026}>2026</option>
+              <option value={2025}>2025</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Right: Clay-Inspired Portrait Card + Color-Shifting Glassmorphic Preview */}
+        <div className="lg:col-span-6">
+          <div className="relative mx-auto max-w-[470px]">
+            {/* Peeking Back Glass Bento Card */}
+            <div
+              className="absolute -right-4 top-6 h-[350px] w-full rotate-3 rounded-[30px] border transition-colors duration-500"
+              style={{
+                backgroundColor: heroPalette.accentSoft,
+                borderColor: heroPalette.borderHex,
+              }}
+            />
+
+            {/* Foreground Glassmorphic Bento Preview */}
+            <div
+              className="bento-shadow relative z-10 overflow-hidden rounded-[30px] border bg-white/90 p-6 backdrop-blur-xl transition-colors duration-500"
+              style={{ borderColor: heroPalette.borderHex }}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[10px] font-bold uppercase"
+                  style={{ backgroundColor: heroPalette.accentSoft, color: heroPalette.textPrimary }}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: heroPalette.accentHex }}
+                  />
+                  {heroPalette.code} · {heroPalette.title}
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-slate-400">
+                  LIVE BENTO PREVIEW
+                </span>
+              </div>
+
+              {/* Clay-Inspired Portrait Header */}
+              <div className="mt-5 flex items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/sample-portrait.svg"
+                  alt="Sample creator portrait"
+                  className="h-20 w-20 shrink-0 rounded-2xl object-cover shadow-md ring-2 ring-white"
+                />
+                <div className="min-w-0">
+                  <span
+                    className="inline-block rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase"
+                    style={{ backgroundColor: heroPalette.accentHex, color: heroPalette.accentText }}
+                  >
+                    Design Architect
+                  </span>
+                  <h3 className="mt-1 font-display text-2xl font-extrabold text-slate-950">
+                    Sienna Brooks
+                  </h3>
+                  <p className="truncate text-xs text-slate-500">
+                    Staff Design Systems Lead · UI Architecture &amp; Motion
+                  </p>
+                </div>
+              </div>
+
+              {/* Visual Artwork + Stats Bento Strip */}
+              <div className="mt-5 grid grid-cols-12 gap-3">
+                <div
+                  className="col-span-7 flex flex-col justify-between rounded-2xl p-4 backdrop-blur-md transition-colors duration-500"
+                  style={{ backgroundColor: heroPalette.tileBg }}
+                >
+                  <div className="font-mono text-[10px] font-bold uppercase" style={{ color: heroPalette.accentHex }}>
+                    2026 Highlights
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div>
+                      <div className="font-display text-2xl font-extrabold text-slate-950">2.4×</div>
+                      <div className="text-[10px] text-slate-500">Breakout peak</div>
+                    </div>
+                    <div>
+                      <div className="font-display text-2xl font-extrabold text-slate-950">2,890</div>
+                      <div className="text-[10px] text-slate-500">Reactions</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-span-5 overflow-hidden rounded-2xl border border-slate-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={heroArtSrc}
+                    alt="3D Bento Visual"
+                    className="h-28 w-full object-cover"
+                  />
+                </div>
+              </div>
+
+              {/* Interactive 10-Card Color Transition Switcher */}
+              <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                <span className="font-mono text-[10px] font-bold uppercase text-slate-500">
+                  10 Shifting Colors:
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {BENTO_SLIDE_PALETTES.map((pal, idx) => (
+                    <button
+                      key={pal.code}
+                      type="button"
+                      title={pal.title}
+                      onClick={() => setHeroPaletteIdx(idx)}
+                      className={`h-3.5 w-3.5 rounded-full transition-transform ${
+                        heroPaletteIdx === idx ? "scale-125 ring-2 ring-slate-900/25" : "opacity-65 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: pal.accentHex }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: HOW TO GET YOURS (DESKTOP & MOBILE ILLUSTRATED GUIDE) */}
+      <section id="how-to-get-yours" className="mx-auto max-w-7xl px-4 py-14 sm:px-8">
+        <div className="bento-shadow rounded-[32px] border border-slate-900/10 bg-white/80 p-6 backdrop-blur-xl sm:p-10">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#ff5c39]">
+                How to Get Yours
+              </span>
+              <h2 className="mt-1 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
+                Copy Your LinkedIn Link in 10 Seconds
+              </h2>
+            </div>
+
+            <div className="inline-flex rounded-full border border-slate-900/10 bg-slate-100 p-1 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setGuideDevice("desktop")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+                  guideDevice === "desktop" ? "bg-slate-950 text-white" : "text-slate-600"
+                }`}
+              >
+                <Laptop className="h-3.5 w-3.5" />
+                Desktop
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuideDevice("mobile")}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+                  guideDevice === "mobile" ? "bg-slate-950 text-white" : "text-slate-600"
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Mobile
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-8 grid items-center gap-8 lg:grid-cols-12">
+            {/* Step List */}
+            <div className="space-y-3 lg:col-span-5">
+              {(guideDevice === "desktop"
+                ? [
+                    { n: "01", title: "Open your LinkedIn profile", sub: "Navigate to your main linkedin.com/in/ page in any browser." },
+                    { n: "02", title: "Copy the address bar URL", sub: "Click the top URL bar and press Ctrl+C (or Cmd+C on Mac)." },
+                    { n: "03", title: "Paste into PrismIn above", sub: "Click Unwrap 2026 — zero LinkedIn sign-in required." },
+                  ]
+                : [
+                    { n: "01", title: "Open the LinkedIn mobile app", sub: "Tap your profile avatar in the top-left corner and choose View Profile." },
+                    { n: "02", title: "Tap the three-dot icon (...)", sub: "Tap Send profile via message or Share via → Copy link." },
+                    { n: "03", title: "Paste directly into PrismIn", sub: "Tap Unwrap 2026 to generate and download your 10-card .ZIP." },
+                  ]
+              ).map((step) => (
+                <div
+                  key={step.n}
+                  className="flex items-start gap-3.5 rounded-2xl border border-slate-900/10 bg-[#faf7f2] p-4"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-950 font-mono text-[11px] font-bold text-white">
+                    {step.n}
+                  </span>
+                  <div>
+                    <div className="font-display text-sm font-extrabold text-slate-950">
+                      {step.title}
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">{step.sub}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Illustrated Studio Browser Preview */}
+            <div className="lg:col-span-7">
+              <div className="overflow-hidden rounded-3xl border border-slate-900/15 bg-gradient-to-br from-[#fff7ed] via-white to-[#eff6ff] p-5 shadow-inner sm:p-6">
+                <div className="flex items-center gap-2 rounded-xl border border-slate-900/10 bg-white px-3.5 py-2 font-mono text-xs text-slate-700 shadow-xs">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#ff5c39]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                  <span className="ml-2 flex-1 truncate rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-800">
+                    https://www.linkedin.com/in/your-name/
+                  </span>
+                </div>
+
+                <div className="mt-4 overflow-hidden rounded-2xl border border-slate-900/10 bg-white p-4 shadow-xs">
+                  <div className="h-20 rounded-xl bg-gradient-to-r from-[#ff5c39]/25 via-[#2563eb]/20 to-[#10b981]/25" />
+                  <div className="-mt-9 flex items-end justify-between gap-4 px-2">
+                    <div className="flex items-end gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/sample-portrait.svg"
+                        alt="Profile link preview"
+                        className="h-16 w-16 rounded-2xl border-4 border-white object-cover shadow-md"
+                      />
+                      <div className="pb-1">
+                        <div className="font-display text-base font-extrabold text-slate-950">
+                          Your LinkedIn Profile
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Headline · Posts · Career Trajectory
+                        </div>
+                      </div>
+                    </div>
+                    <span className="hidden rounded-full bg-[#2563eb] px-3 py-1 font-mono text-[10px] font-bold text-white sm:inline">
+                      URL Ready ✓
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: THE 3-STEP PROCESS */}
+      <section id="process" className="mx-auto max-w-7xl px-4 py-12 sm:px-8">
+        <div className="text-center">
+          <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#2563eb]">
+            Built Zero-Friction &amp; High Craft
+          </span>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
+            How Your 2026 Bento Deck Comes Alive
+          </h2>
+        </div>
+
+        <div className="mt-8 grid gap-5 md:grid-cols-3">
+          {[
+            {
+              icon: Link2,
+              step: "STEP 01 · PROFILE URL",
+              color: "#ff5c39",
+              bg: "#fff7ed",
+              title: "Single-Paste Discovery",
+              body: "Paste any personal LinkedIn profile or company page URL — PrismIn extracts public highlights cleanly without ever asking for your password.",
+            },
+            {
+              icon: Cpu,
+              step: "STEP 02 · HYBRID SYNTHESIS",
+              color: "#2563eb",
+              bg: "#eff6ff",
+              title: "Analytics + Narrative Engine",
+              body: "Computes writing age, 52-week consistency, breakout velocity, format ROI & top entities accurately, then weaves custom 2027 story hooks.",
+            },
+            {
+              icon: Download,
+              step: "STEP 03 · 8 EXPORT FORMATS",
+              color: "#059669",
+              bg: "#ecfdf5",
+              title: ".ZIP Pack, PNGs & Reels",
+              body: "Export all 10 high-resolution PNG cards in one .ZIP bundle, or grab a single PNG, 10-slide PDF Carousel, Video Reel, Animated SVG, or HTML Capsule.",
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.step}
+                className="bento-shadow flex flex-col justify-between rounded-[28px] border border-slate-900/10 bg-white/85 p-6 backdrop-blur-xl transition hover:-translate-y-1"
+              >
+                <div>
+                  <div
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-2xl"
+                    style={{ backgroundColor: item.bg, color: item.color }}
+                  >
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div
+                    className="mt-4 font-mono text-[10px] font-bold tracking-wider"
+                    style={{ color: item.color }}
+                  >
+                    {item.step}
+                  </div>
+                  <h3 className="mt-1 font-display text-xl font-extrabold text-slate-950">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.body}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 4: 10-CARD BENTO SHOWCASE */}
+      <section id="bento-collection" className="mx-auto max-w-7xl px-4 py-14 sm:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#ff5c39]">
+              Complete 2026 History
+            </span>
+            <h2 className="mt-1 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
+              All 10 Color-Shifting Bento Cards
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
+            className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#ff5c39]"
+          >
+            Preview All 10 Live →
+          </button>
+        </div>
+
+        <div className="mt-8 grid grid-cols-2 gap-3.5 sm:grid-cols-5">
+          {BENTO_SLIDE_PALETTES.map((pal) => (
+            <div
+              key={pal.code}
+              className="flex flex-col justify-between rounded-2xl border p-4 backdrop-blur-md transition hover:-translate-y-1"
+              style={{
+                backgroundColor: pal.isDark ? pal.cardBg : pal.tileBg,
+                borderColor: pal.borderHex,
+                color: pal.textPrimary,
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] font-bold" style={{ color: pal.accentHex }}>
+                  {pal.code}
+                </span>
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: pal.accentHex }}
+                />
+              </div>
+              <div className="mt-4">
+                <div className="font-display text-sm font-extrabold leading-snug">{pal.title}</div>
+                <div className="mt-1 text-[11px] opacity-75">{pal.subtitle}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* SECTION 5: INTERACTIVE FAQ ACCORDION */}
+      <section id="faq" className="mx-auto max-w-4xl px-4 py-14 sm:px-8">
+        <div className="text-center">
+          <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#ff5c39]">
+            Frequently Asked Questions
+          </span>
+          <h2 className="mt-1 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
+            Everything You Might Wonder
+          </h2>
+        </div>
+
+        <div className="mt-8 space-y-3">
+          {FAQ_ITEMS.map((item, idx) => {
+            const isOpen = openFaqIdx === idx;
+            return (
+              <div
+                key={item.q}
+                className="overflow-hidden rounded-2xl border border-slate-900/10 bg-white/85 backdrop-blur-xl"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+                >
+                  <span className="font-display text-base font-bold text-slate-950">
+                    {item.q}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="border-t border-slate-900/5 px-5 pb-4 pt-3 text-sm leading-relaxed text-slate-600">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 6: BOTTOM CTA & EDITORIAL FOOTER */}
+      <section className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-8">
+        <div className="bento-shadow flex flex-col items-center justify-between gap-6 rounded-[32px] border border-slate-900/15 bg-slate-950 p-8 text-center text-white sm:flex-row sm:p-10 sm:text-left">
+          <div>
+            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-widest text-[#bef264]">
+              <FileArchive className="h-3.5 w-3.5" />
+              Ready for Your 2026 Recap
+            </div>
+            <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
+              Generate your 10-card Bento Wrapped &amp; export in seconds.
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="#hero-url-input"
+              onClick={(e) => {
+                e.preventDefault();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                document.getElementById("hero-url-input")?.focus();
+              }}
+              className="inline-flex items-center gap-2 rounded-full bg-[#ff5c39] px-6 py-3 text-xs font-extrabold text-white transition hover:bg-white hover:text-slate-950"
+            >
+              Paste LinkedIn URL
+              <ArrowRight className="h-4 w-4" />
+            </a>
+            <button
+              type="button"
+              onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
+              className="inline-flex items-center gap-2 rounded-full border border-white/25 px-5 py-3 text-xs font-bold text-white transition hover:bg-white/10"
+            >
+              Open Live Sample
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-900/10 bg-white/80 px-4 py-8 backdrop-blur-md sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+          <div className="inline-flex items-center gap-2 font-display font-bold text-slate-950">
+            <PrismLogo size={22} />
+            PrismIn · Living Bento Wrapped {year}
+          </div>
+          <div className="flex flex-wrap items-center gap-5 font-semibold">
+            <a href="#how-to-get-yours" className="hover:text-slate-950">How to Get Yours</a>
+            <a href="#process" className="hover:text-slate-950">Process</a>
+            <a href="#bento-collection" className="hover:text-slate-950">10 Cards</a>
+            <a href="#faq" className="hover:text-slate-950">FAQ</a>
+          </div>
+          <div>Zero LinkedIn login · 100% browser-rendered .ZIP &amp; .PNG exports</div>
+        </div>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 280" role="img" aria-label="3D Sunrise Clock Illustration">
+  <defs>
+    <linearGradient id="cBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecfeff" />
+      <stop offset="100%" stop-color="#cffafe" />
+    </linearGradient>
+    <linearGradient id="sunArc" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+  </defs>
+  <rect width="360" height="280" rx="28" fill="url(#cBg)" />
+  <circle cx="180" cy="150" r="84" fill="#ffffff" stroke="#0e7490" stroke-width="3" />
+  <circle cx="180" cy="150" r="68" fill="none" stroke="#a5f3fc" stroke-width="14" />
+  <path d="M180 82 A68 68 0 0 1 248 150" fill="none" stroke="url(#sunArc)" stroke-width="14" stroke-linecap="round" />
+  <line x1="180" y1="150" x2="180" y2="106" stroke="#0f172a" stroke-width="5" stroke-linecap="round" />
+  <line x1="180" y1="150" x2="216" y2="150" stroke="#0891b2" stroke-width="5" stroke-linecap="round" />
+  <circle cx="180" cy="150" r="7" fill="#0f172a" />
+  <circle cx="88" cy="68" r="22" fill="url(#sunArc)" opacity="0.85" />
+  <circle cx="282" cy="212" r="16" fill="#06b6d4" opacity="0.45" />
+</svg>

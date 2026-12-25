@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Editorial sample portrait">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffedd5" />
+      <stop offset="50%" stop-color="#fecdd3" />
+      <stop offset="100%" stop-color="#dbeafe" />
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="72%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="skin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f3c6a5" />
+      <stop offset="100%" stop-color="#dfa27b" />
+    </linearGradient>
+    <linearGradient id="jacket" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="hair" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#292524" />
+      <stop offset="100%" stop-color="#1c1917" />
+    </linearGradient>
+  </defs>
+
+  <rect width="400" height="400" fill="url(#bg)" />
+  <rect width="400" height="400" fill="url(#sunGlow)" />
+  <!-- Soft studio backdrop bokeh -->
+  <circle cx="80" cy="95" r="55" fill="#ffffff" opacity="0.4" />
+  <circle cx="330" cy="310" r="70" fill="#60a5fa" opacity="0.22" />
+
+  <!-- Shoulders & Casual Overshirt -->
+  <path d="M55 400 C65 305, 122 275, 200 275 C278 275, 335 305, 345 400 Z" fill="url(#jacket)" />
+  <!-- Crisp White Inner Tee -->
+  <path d="M150 278 L200 355 L250 278 C230 286, 170 286, 150 278 Z" fill="#f8fafc" />
+  <path d="M148 278 L175 340 L152 355 L130 292 Z" fill="#1d4ed8" opacity="0.85" />
+  <path d="M252 278 L225 340 L248 355 L270 292 Z" fill="#1d4ed8" opacity="0.85" />
+
+  <!-- Neck & Collar Shadow -->
+  <path d="M172 232 L228 232 L224 290 C210 302, 190 302, 176 290 Z" fill="#d9976f" />
+  <ellipse cx="200" cy="248" rx="28" ry="16" fill="#c27d57" opacity="0.55" />
+
+  <!-- Ears -->
+  <ellipse cx="131" cy="182" rx="13" ry="20" fill="#e2a882" />
+  <ellipse cx="269" cy="182" rx="13" ry="20" fill="#e2a882" />
+
+  <!-- Hair Back -->
+  <path d="M126 168 C122 96, 160 66, 202 66 C248 66, 278 98, 274 168 C268 138, 245 112, 200 112 C155 112, 134 138, 126 168 Z" fill="url(#hair)" />
+
+  <!-- Face -->
+  <path d="M135 152 C135 106, 265 106, 265 152 L263 196 C261 238, 232 260, 200 260 C168 260, 139 238, 137 196 Z" fill="url(#skin)" />
+
+  <!-- Cheek warmth -->
+  <ellipse cx="158" cy="200" rx="16" ry="9" fill="#fb7185" opacity="0.22" />
+  <ellipse cx="242" cy="200" rx="16" ry="9" fill="#fb7185" opacity="0.22" />
+
+  <!-- Hair Swept Front -->
+  <path d="M130 158 C134 108, 172 78, 214 82 C252 86, 272 114, 270 154 C252 128, 224 124, 196 132 C168 140, 146 136, 130 158 Z" fill="url(#hair)" />
+  <path d="M168 88 C195 72, 240 82, 256 106" stroke="#44403c" stroke-width="4" stroke-linecap="round" fill="none" opacity="0.65" />
+
+  <!-- Eyebrows -->
+  <path d="M156 156 Q173 149 188 155" stroke="#1c1917" stroke-width="5.5" stroke-linecap="round" fill="none" />
+  <path d="M212 155 Q227 149 244 156" stroke="#1c1917" stroke-width="5.5" stroke-linecap="round" fill="none" />
+
+  <!-- Eyes + Highlights -->
+  <circle cx="173" cy="175" r="7.5" fill="#1e293b" />
+  <circle cx="227" cy="175" r="7.5" fill="#1e293b" />
+  <circle cx="175.5" cy="172.5" r="2.5" fill="#ffffff" />
+  <circle cx="229.5" cy="172.5" r="2.5" fill="#ffffff" />
+
+  <!-- Modern Thin Tortoise Glasses -->
+  <rect x="148" y="159" width="46" height="33" rx="12" fill="rgba(255,255,255,0.12)" stroke="#1e293b" stroke-width="3.2" />
+  <rect x="206" y="159" width="46" height="33" rx="12" fill="rgba(255,255,255,0.12)" stroke="#1e293b" stroke-width="3.2" />
+  <path d="M194 174 Q200 170 206 174" stroke="#1e293b" stroke-width="3.2" fill="none" />
+
+  <!-- Nose & Warm Smile -->
+  <path d="M200 176 L195 201 Q200 206 207 202" stroke="#b97852" stroke-width="3" stroke-linecap="round" fill="none" />
+  <path d="M179 221 Q200 238 221 221" stroke="#7c2d12" stroke-width="3.5" stroke-linecap="round" fill="none" />
+  <path d="M184 223 Q200 234 216 223 Z" fill="#ffffff" opacity="0.9" />
+</svg>
