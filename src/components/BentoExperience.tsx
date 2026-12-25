@@ -474,7 +474,7 @@ export function BentoExperience({
                       className="font-mono text-[9px] font-bold uppercase"
                       style={{ color: pal.accentHex }}
                     >
-                      Signature Signature ·{" "}
+                      Signature Move ·{" "}
                     </span>
                     <span className="font-medium">{narrative.archetype.signatureMove}</span>
                   </div>
