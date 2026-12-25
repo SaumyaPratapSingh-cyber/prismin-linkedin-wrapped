@@ -386,7 +386,7 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
                 5 Bento Cards (.ZIP &amp; .PNG)
               </h4>
               <p className={`mt-1 text-xs ${theme.textSecondary}`}>
-                All 5 color-shifting 1200×900 (4:3) PNG bento cards in a .zip or one mega-poster image.
+                All 5 color-shifting 1600×900 (16:9 HD) PNG bento cards in a .zip or one mega-poster image.
               </p>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">

@@ -1,184 +1,303 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 
 /**
- * Handcrafted SVG illustrations inspired by bright editorial / neo-pop card design.
+ * Interactive SVG Data Visualizations & Crisp Vector Graphics for PrismIn 16:9 Bento Grid.
  */
 
-export function StackedCardFanIllustration() {
+export function CreatorRadarInfographic({
+  stats,
+  accentHex,
+  secondaryHex,
+}: {
+  stats: { reach: number; depth: number; reciprocity: number; momentum: number };
+  accentHex: string;
+  secondaryHex: string;
+}) {
+  const axes = [
+    { key: "reach", label: "Reach", val: stats.reach, note: "Reaction velocity vs audience" },
+    { key: "depth", label: "Depth", val: stats.depth, note: "Long-form structure & substance" },
+    { key: "reciprocity", label: "Warmth", val: stats.reciprocity, note: "Community comments & dialogue" },
+    { key: "momentum", label: "Momentum", val: stats.momentum, note: "Consistent shipping rhythm" },
+  ];
+  const [activeIdx, setActiveIdx] = useState<number>(0);
+
+  const cx = 110;
+  const cy = 96;
+  const maxR = 62;
+
+  const getPoint = (idx: number, ratio: number) => {
+    const angle = (idx / 4) * Math.PI * 2 - Math.PI / 2;
+    return {
+      x: cx + Math.cos(angle) * maxR * ratio,
+      y: cy + Math.sin(angle) * maxR * ratio,
+    };
+  };
+
+  const dataPoints = axes.map((a, i) => getPoint(i, Math.max(0.18, Math.min(1, a.val / 100))));
+  const polyPoints = dataPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
   return (
-    <div className="relative mx-auto flex h-56 w-64 items-center justify-center select-none">
-      {/* Back Left Pink Card */}
-      <div className="absolute h-48 w-36 -rotate-12 -translate-x-5 rounded-2xl border-2 border-slate-950 bg-[#f9a8d4] shadow-[3px_3px_0_#0f172a]" />
-      {/* Back Right Lavender Card */}
-      <div className="absolute h-48 w-36 rotate-6 translate-x-4 translate-y-1 rounded-2xl border-2 border-slate-950 bg-[#d8b4fe] shadow-[3px_3px_0_#0f172a]" />
-      {/* Front Warm Amber Gold Mini Wrapped Card */}
-      <div className="relative z-10 flex h-52 w-40 -rotate-2 flex-col justify-between rounded-2xl border-2 border-slate-950 bg-[#fde047] p-3 text-slate-950 shadow-[4px_4px_0_#0f172a]">
-        <div>
-          <div className="flex items-center justify-between text-[7px] font-bold uppercase tracking-wider text-slate-800">
-            <span>LinkedIn</span>
-            <span>01 / 12</span>
-          </div>
-          <div className="mt-1 text-center font-sans text-sm font-black tracking-tight">
-            2026 Wrapped
-          </div>
-          <div className="mt-1 rounded-full bg-[#eab308] py-0.5 text-center text-[8px] font-bold">
-            Sienna Brooks
-          </div>
-        </div>
+    <div className="flex h-full flex-col justify-between">
+      <div className="relative mx-auto flex w-full max-w-[230px] items-center justify-center">
+        <svg viewBox="0 0 220 192" className="h-auto w-full overflow-visible">
+          <defs>
+            <linearGradient id="radarPolyGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={accentHex} stopOpacity="0.48" />
+              <stop offset="100%" stopColor={secondaryHex} stopOpacity="0.22" />
+            </linearGradient>
+          </defs>
 
-        <div className="flex items-center gap-2">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-slate-950 bg-white text-sm font-black">
-            SB
-          </div>
-          <div className="flex-1 space-y-1.5 text-[6px] font-bold">
-            <div>
-              <div className="flex justify-between">
-                <span>Quick read</span>
-                <span>Deep dive</span>
-              </div>
-              <div className="mt-0.5 h-1.5 w-full rounded-full bg-amber-200">
-                <div className="h-full w-3/4 rounded-full bg-amber-600" />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between">
-                <span>Wordy</span>
-                <span>Visual</span>
-              </div>
-              <div className="mt-0.5 h-1.5 w-full rounded-full bg-amber-200">
-                <div className="h-full w-4/5 rounded-full bg-amber-600" />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between">
-                <span>Jargon</span>
-                <span>Plain</span>
-              </div>
-              <div className="mt-0.5 h-1.5 w-full rounded-full bg-amber-200">
-                <div className="h-full w-1/2 rounded-full bg-amber-600" />
-              </div>
-            </div>
-          </div>
-        </div>
+          {/* Concentric Diamond Rings */}
+          {[0.33, 0.66, 1].map((ring) => {
+            const pts = [0, 1, 2, 3]
+              .map((i) => getPoint(i, ring))
+              .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+              .join(" ");
+            return (
+              <polygon
+                key={ring}
+                points={pts}
+                fill="none"
+                stroke="#0f172a"
+                strokeOpacity={ring === 1 ? "0.14" : "0.07"}
+                strokeWidth="1"
+              />
+            );
+          })}
 
-        {/* Tiny dot grid */}
-        <div className="grid grid-cols-12 gap-[2px] opacity-60">
-          {Array.from({ length: 24 }).map((_, i) => (
-            <div
-              key={i}
-              className={`h-1 w-1 rounded-[1px] ${
-                i % 5 === 0 || i % 7 === 0 ? "bg-amber-700" : "bg-amber-300"
-              }`}
-            />
-          ))}
-        </div>
+          {/* Crosshair Spokes */}
+          {[0, 1, 2, 3].map((i) => {
+            const p = getPoint(i, 1);
+            return (
+              <line
+                key={i}
+                x1={cx}
+                y1={cy}
+                x2={p.x}
+                y2={p.y}
+                stroke="#0f172a"
+                strokeOpacity="0.1"
+                strokeWidth="1"
+              />
+            );
+          })}
 
-        <div className="flex justify-between border-t border-dashed border-slate-900/30 pt-1 text-center">
-          <div>
-            <div className="text-[10px] font-black">24</div>
-            <div className="text-[6px] font-semibold">posts</div>
-          </div>
-          <div>
-            <div className="text-[10px] font-black">4.8k</div>
-            <div className="text-[6px] font-semibold">reactions</div>
-          </div>
-          <div>
-            <div className="text-[10px] font-black">312</div>
-            <div className="text-[6px] font-semibold">comments</div>
-          </div>
-        </div>
+          {/* Creator Score Polygon */}
+          <polygon
+            points={polyPoints}
+            fill="url(#radarPolyGrad)"
+            stroke={accentHex}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+
+          {/* Interactive Axis Vertices & Labels */}
+          {axes.map((a, i) => {
+            const pt = dataPoints[i];
+            const lp = getPoint(i, 1.24);
+            const isSel = activeIdx === i;
+            return (
+              <g
+                key={a.key}
+                className="cursor-pointer"
+                onClick={() => setActiveIdx(i)}
+                onMouseEnter={() => setActiveIdx(i)}
+              >
+                {isSel && <circle cx={pt.x} cy={pt.y} r="9" fill={accentHex} fillOpacity="0.24" />}
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isSel ? "5" : "3.8"}
+                  fill={isSel ? accentHex : "#ffffff"}
+                  stroke={accentHex}
+                  strokeWidth="2"
+                />
+                <text
+                  x={lp.x}
+                  y={lp.y + 3}
+                  textAnchor="middle"
+                  className="fill-slate-800 text-[10px] font-bold"
+                >
+                  {a.label} ({a.val})
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <div className="mt-1 rounded-xl bg-slate-900/5 px-2.5 py-1.5 text-center text-[10px] font-semibold text-slate-700">
+        <span className="font-bold" style={{ color: accentHex }}>
+          {axes[activeIdx].label} {axes[activeIdx].val}/99:
+        </span>{" "}
+        {axes[activeIdx].note}
       </div>
     </div>
   );
 }
 
-export function StopwatchDialIllustration({
-  minutes,
+export function BreakoutVelocityChart({
+  bars,
   accentHex,
+  secondaryHex,
+  hasRealReactions,
+  activeBarIdx,
+  onSelectBar,
 }: {
-  minutes: number;
+  bars: { id: string; label: string; date: string; reactions: number; isPeak: boolean }[];
   accentHex: string;
+  secondaryHex: string;
+  hasRealReactions: boolean;
+  activeBarIdx: number;
+  onSelectBar: (idx: number) => void;
 }) {
-  const ticks = 48;
-  const filledTicks = Math.min(ticks, Math.max(3, Math.round((Math.min(60, minutes) / 60) * ticks)));
+  const [mode, setMode] = useState<"curve" | "bars">("curve");
 
-  return (
-    <div className="relative mx-auto flex h-48 w-48 items-center justify-center">
-      <svg viewBox="0 0 200 200" className="h-full w-full">
-        <circle cx="100" cy="100" r="90" fill="#ffffff" stroke="#0f172a" strokeWidth="4" />
-        {/* Colored progress arc */}
-        <circle
-          cx="100"
-          cy="100"
-          r="70"
-          fill="none"
-          stroke={accentHex}
-          strokeWidth="12"
-          strokeDasharray={`${Math.max(18, (Math.min(60, minutes) / 60) * 440)} 440`}
-          transform="rotate(-90 100 100)"
-          strokeLinecap="butt"
-        />
-        {/* Radial ticks */}
-        {Array.from({ length: ticks }).map((_, i) => {
-          const angle = (i / ticks) * 360;
-          const isActive = i < filledTicks;
-          return (
-            <line
-              key={i}
-              x1="100"
-              y1="16"
-              x2="100"
-              y2="25"
-              stroke={isActive ? "#0f172a" : "#475569"}
-              strokeWidth={i % 4 === 0 ? "2.5" : "1.5"}
-              transform={`rotate(${angle} 100 100)`}
-            />
-          );
-        })}
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-950">
-        <span className="font-sans text-5xl font-black leading-none">{minutes}</span>
-        <span className="mt-1 text-xs font-semibold text-slate-600">
-          min to read<br />all your posts
-        </span>
+  if (bars.length === 0) {
+    return (
+      <div className="flex h-28 items-center justify-center text-xs text-slate-400">
+        No activity curve detected yet
       </div>
-    </div>
-  );
-}
-
-export function ComicStarburstIllustration({
-  word,
-  count,
-  accentHex,
-}: {
-  word: string;
-  count: number;
-  accentHex: string;
-}) {
-  // 14-point crisp starburst polygon
-  const points: string[] = [];
-  const spikes = 14;
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 === 0 ? 112 : 68;
-    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    const x = 160 + Math.cos(a) * r * 1.28;
-    const y = 105 + Math.sin(a) * r * 0.85;
-    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    );
   }
 
+  const maxVal = Math.max(
+    1,
+    ...bars.map((b) => (hasRealReactions ? b.reactions : b.isPeak ? 10 : 5))
+  );
+  const W = 440;
+  const H = 128;
+  const padX = 18;
+  const padY = 16;
+  const innerW = W - padX * 2;
+  const innerH = H - padY * 2;
+
+  const pts = bars.map((b, i) => {
+    const val = hasRealReactions ? b.reactions : b.isPeak ? 10 : 4 + (i % 4);
+    const x = bars.length === 1 ? W / 2 : padX + (i / (bars.length - 1)) * innerW;
+    const y = H - padY - (val / maxVal) * innerH;
+    return { x, y, val, ...b };
+  });
+
+  const linePath = pts
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" ");
+  const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${H - padY} L ${pts[0].x.toFixed(1)} ${H - padY} Z`;
+
   return (
-    <div className="relative mx-auto flex w-full max-w-[320px] items-center justify-center">
-      <svg viewBox="0 0 320 210" className="h-auto w-full drop-shadow-[0_4px_0_rgba(15,23,42,0.12)]">
-        <polygon points={points.join(" ")} fill={accentHex} />
-      </svg>
-      <div className="absolute inset-0 flex -rotate-3 flex-col items-center justify-center px-6 text-center text-slate-950">
-        <span className="font-sans text-4xl font-black tracking-tight sm:text-5xl">
-          {word}
-        </span>
-        <span className="mt-1 text-sm font-bold text-slate-900">{count} times!</span>
+    <div className="flex flex-1 flex-col justify-between">
+      <div className="flex items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={() => setMode("curve")}
+          className={`rounded-full px-2.5 py-0.5 font-mono text-[9px] font-bold transition ${
+            mode === "curve" ? "bg-slate-950 text-white" : "bg-slate-900/5 text-slate-600"
+          }`}
+        >
+          Area Curve
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("bars")}
+          className={`rounded-full px-2.5 py-0.5 font-mono text-[9px] font-bold transition ${
+            mode === "bars" ? "bg-slate-950 text-white" : "bg-slate-900/5 text-slate-600"
+          }`}
+        >
+          Bar Split
+        </button>
       </div>
+
+      {mode === "curve" ? (
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full overflow-visible">
+          <defs>
+            <linearGradient id="velArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={accentHex} stopOpacity="0.38" />
+              <stop offset="100%" stopColor={secondaryHex} stopOpacity="0.03" />
+            </linearGradient>
+            <linearGradient id="velStroke" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={accentHex} />
+              <stop offset="100%" stopColor={secondaryHex} />
+            </linearGradient>
+          </defs>
+          {[0.25, 0.5, 0.75].map((r) => (
+            <line
+              key={r}
+              x1={padX}
+              x2={W - padX}
+              y1={padY + innerH * r}
+              y2={padY + innerH * r}
+              stroke="#0f172a"
+              strokeOpacity="0.07"
+              strokeDasharray="3 4"
+            />
+          ))}
+          <path d={areaPath} fill="url(#velArea)" />
+          <path
+            d={linePath}
+            fill="none"
+            stroke="url(#velStroke)"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {pts.map((p, i) => {
+            const isSel = activeBarIdx === i;
+            return (
+              <g
+                key={p.id}
+                className="cursor-pointer"
+                onClick={() => onSelectBar(i)}
+                onMouseEnter={() => onSelectBar(i)}
+              >
+                <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                {isSel && <circle cx={p.x} cy={p.y} r="10" fill={accentHex} fillOpacity="0.22" />}
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={isSel || p.isPeak ? "5.2" : "3.5"}
+                  fill={isSel || p.isPeak ? accentHex : "#ffffff"}
+                  stroke={accentHex}
+                  strokeWidth="2"
+                />
+              </g>
+            );
+          })}
+        </svg>
+      ) : (
+        <div className="flex h-28 items-end gap-1.5 pt-2">
+          {bars.map((b, i) => {
+            const pct = hasRealReactions
+              ? Math.max(14, Math.round((b.reactions / maxVal) * 100))
+              : b.isPeak
+              ? 94
+              : 46 + (i % 3) * 12;
+            const isSel = activeBarIdx === i;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => onSelectBar(i)}
+                onMouseEnter={() => onSelectBar(i)}
+                className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+              >
+                <div
+                  className="w-full rounded-t-md transition-all"
+                  style={{
+                    height: `${pct}%`,
+                    background:
+                      isSel || b.isPeak
+                        ? `linear-gradient(180deg, ${accentHex}, ${secondaryHex})`
+                        : `${accentHex}38`,
+                    outline: isSel ? `2px solid ${accentHex}` : "none",
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -193,24 +312,23 @@ export function BirthdayCakeIllustration({
   const digits = String(age).split("");
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[260px] flex-col items-center pt-2 select-none">
+    <div className="flex flex-col items-center select-none">
       {/* Numeric Candles */}
-      <div className="flex items-end justify-center gap-2">
+      <div className="flex items-end justify-center gap-1.5">
         {digits.map((d, i) => (
           <div key={i} className="flex flex-col items-center">
-            {/* Animated Flame */}
-            <svg viewBox="0 0 28 36" className="animate-flame -mb-1 h-8 w-6">
+            <svg viewBox="0 0 24 30" className="animate-flame -mb-1 h-6 w-4">
               <path
-                d="M14 2 C22 14, 24 24, 14 33 C4 24, 6 14, 14 2 Z"
+                d="M12 2 C18 11, 20 20, 12 28 C4 20, 6 11, 12 2 Z"
                 fill="#fb923c"
                 stroke="#0f172a"
                 strokeWidth="2"
               />
-              <path d="M14 14 C18 20, 18 26, 14 30 C10 26, 10 20, 14 14 Z" fill="#fef08a" />
+              <path d="M12 12 C15 17, 15 22, 12 25 C9 22, 9 17, 12 12 Z" fill="#fef08a" />
             </svg>
-            <div className="h-3 w-[2.5px] bg-slate-950" />
+            <div className="h-2 w-[2px] bg-slate-950" />
             <div
-              className="flex h-16 w-14 items-center justify-center rounded-xl border-[3px] border-slate-950 font-sans text-4xl font-black text-slate-950 neo-shadow"
+              className="flex h-11 w-10 items-center justify-center rounded-lg border-2 border-slate-950 font-display text-2xl font-black text-slate-950 shadow-[2px_2px_0_#0f172a]"
               style={{ backgroundColor: accentHex }}
             >
               {d}
@@ -220,135 +338,158 @@ export function BirthdayCakeIllustration({
       </div>
 
       {/* Frosting Cake Base */}
-      <div className="relative -mt-1 w-56 overflow-hidden rounded-2xl border-[3px] border-slate-950 bg-[#bae6fd] neo-shadow">
-        <div className="relative h-6 border-b-[3px] border-slate-950 bg-white">
-          <div className="absolute -bottom-3 left-4 h-4 w-5 rounded-b-full border-x-[3px] border-b-[3px] border-slate-950 bg-white" />
-          <div className="absolute -bottom-4 left-16 h-5 w-6 rounded-b-full border-x-[3px] border-b-[3px] border-slate-950 bg-white" />
-          <div className="absolute -bottom-2.5 right-14 h-3.5 w-5 rounded-b-full border-x-[3px] border-b-[3px] border-slate-950 bg-white" />
-          <div className="absolute -bottom-3.5 right-4 h-4 w-5 rounded-b-full border-x-[3px] border-b-[3px] border-slate-950 bg-white" />
+      <div className="relative -mt-0.5 w-36 overflow-hidden rounded-xl border-2 border-slate-950 bg-[#bae6fd] shadow-[3px_3px_0_#0f172a]">
+        <div className="relative h-4 border-b-2 border-slate-950 bg-white">
+          <div className="absolute -bottom-2 left-3 h-2.5 w-3.5 rounded-b-full border-x-2 border-b-2 border-slate-950 bg-white" />
+          <div className="absolute -bottom-2.5 left-12 h-3 w-4 rounded-b-full border-x-2 border-b-2 border-slate-950 bg-white" />
+          <div className="absolute -bottom-2 right-3 h-2.5 w-3.5 rounded-b-full border-x-2 border-b-2 border-slate-950 bg-white" />
         </div>
-        <div className="pb-2.5 pt-5 text-center font-sans text-sm font-black text-slate-950">
-          years old
+        <div className="pb-1.5 pt-3 text-center font-mono text-[10px] font-black uppercase text-slate-950">
+          Writing Age
         </div>
-        <div className="h-2.5 w-full" style={{ backgroundColor: accentHex }} />
       </div>
     </div>
   );
 }
 
-export function DonutFormatIllustration({
-  total,
-  segments,
-  paletteColors,
+export function StopwatchDialIllustration({
+  minutes,
+  accentHex,
 }: {
-  total: number;
-  segments: { label: string; count: number }[];
-  paletteColors: string[];
+  minutes: number;
+  accentHex: string;
 }) {
-  const radius = 64;
-  const circumference = 2 * Math.PI * radius;
-  const sum = Math.max(1, segments.reduce((a, b) => a + b.count, 0));
-  let offsetAcc = 0;
+  const ticks = 36;
+  const filledTicks = Math.min(ticks, Math.max(3, Math.round((Math.min(60, minutes) / 60) * ticks)));
 
   return (
-    <div className="relative mx-auto flex h-48 w-48 items-center justify-center">
-      <svg viewBox="0 0 180 180" className="h-full w-full -rotate-90">
-        <circle cx="90" cy="90" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="36" />
-        {segments.map((seg, i) => {
-          const len = (seg.count / sum) * circumference;
-          const dashOffset = -offsetAcc;
-          offsetAcc += len;
+    <div className="relative mx-auto flex h-28 w-28 items-center justify-center">
+      <svg viewBox="0 0 180 180" className="h-full w-full">
+        <circle cx="90" cy="90" r="80" fill="#ffffff" stroke="#0f172a" strokeWidth="3.5" />
+        <circle
+          cx="90"
+          cy="90"
+          r="62"
+          fill="none"
+          stroke={accentHex}
+          strokeWidth="10"
+          strokeDasharray={`${Math.max(18, (Math.min(60, minutes) / 60) * 390)} 390`}
+          transform="rotate(-90 90 90)"
+          strokeLinecap="round"
+        />
+        {Array.from({ length: ticks }).map((_, i) => {
+          const angle = (i / ticks) * 360;
+          const isActive = i < filledTicks;
           return (
-            <circle
-              key={seg.label}
-              cx="90"
-              cy="90"
-              r={radius}
-              fill="none"
-              stroke={paletteColors[i % paletteColors.length]}
-              strokeWidth="36"
-              strokeDasharray={`${len} ${circumference - len}`}
-              strokeDashoffset={dashOffset}
+            <line
+              key={i}
+              x1="90"
+              y1="14"
+              x2="90"
+              y2="22"
+              stroke={isActive ? "#0f172a" : "#cbd5e1"}
+              strokeWidth={i % 3 === 0 ? "2.5" : "1.5"}
+              transform={`rotate(${angle} 90 90)`}
             />
           );
         })}
       </svg>
-      <div className="absolute flex h-20 w-20 flex-col items-center justify-center rounded-full bg-white text-slate-950 shadow-sm ring-2 ring-slate-900/10">
-        <span className="font-sans text-2xl font-black leading-none">{total}</span>
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">posts</span>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-950">
+        <span className="font-display text-2xl font-black leading-none">{minutes}m</span>
+        <span className="mt-0.5 text-[9px] font-bold uppercase text-slate-500">read time</span>
       </div>
     </div>
   );
 }
 
-export function BreakoutAreaSparkline({
-  bars,
+export function ComicStarburstIllustration({
+  word,
+  count,
   accentHex,
-  secondaryHex,
-  hasRealReactions,
 }: {
-  bars: { id: string; label: string; reactions: number; isPeak?: boolean }[];
+  word: string;
+  count: number;
   accentHex: string;
-  secondaryHex: string;
-  hasRealReactions: boolean;
 }) {
-  if (bars.length === 0) return null;
-  const maxVal = Math.max(1, ...bars.map((b) => (hasRealReactions ? b.reactions : b.isPeak ? 10 : 5)));
-  const W = 320;
-  const H = 96;
-  const padX = 14;
-  const padY = 14;
-  const innerW = W - padX * 2;
-  const innerH = H - padY * 2;
-
-  const pts = bars.map((b, i) => {
-    const val = hasRealReactions ? b.reactions : b.isPeak ? 10 : 4 + (i % 3);
-    const x = bars.length === 1 ? W / 2 : padX + (i / (bars.length - 1)) * innerW;
-    const y = H - padY - (val / maxVal) * innerH;
-    return { x, y, val, isPeak: Boolean(b.isPeak), label: b.label };
-  });
-
-  const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
-  const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${H - padY} L ${pts[0].x.toFixed(1)} ${H - padY} Z`;
+  const points: string[] = [];
+  const spikes = 12;
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? 96 : 62;
+    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+    const x = 140 + Math.cos(a) * r * 1.25;
+    const y = 84 + Math.sin(a) * r * 0.78;
+    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
 
   return (
-    <div className="w-full overflow-hidden">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full overflow-visible">
-        <defs>
-          <linearGradient id="breakoutAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={accentHex} stopOpacity="0.45" />
-            <stop offset="100%" stopColor={secondaryHex} stopOpacity="0.04" />
-          </linearGradient>
-          <linearGradient id="breakoutLineGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor={accentHex} />
-            <stop offset="100%" stopColor={secondaryHex} />
-          </linearGradient>
-        </defs>
-        <path d={areaPath} fill="url(#breakoutAreaGrad)" />
-        <path
-          d={linePath}
-          fill="none"
-          stroke="url(#breakoutLineGrad)"
-          strokeWidth="3.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {pts.map((p, i) => (
-          <g key={i}>
-            {p.isPeak && (
-              <circle cx={p.x} cy={p.y} r="9" fill={accentHex} fillOpacity="0.22" />
-            )}
-            <circle
-              cx={p.x}
-              cy={p.y}
-              r={p.isPeak ? "4.8" : "3"}
-              fill={p.isPeak ? accentHex : "#ffffff"}
-              stroke={accentHex}
-              strokeWidth="2"
-            />
-          </g>
-        ))}
+    <div className="relative mx-auto flex w-full max-w-[200px] items-center justify-center">
+      <svg viewBox="0 0 280 168" className="h-auto w-full drop-shadow-[0_4px_0_rgba(15,23,42,0.12)]">
+        <polygon points={points.join(" ")} fill={accentHex} />
       </svg>
+      <div className="absolute inset-0 flex -rotate-2 flex-col items-center justify-center px-4 text-center text-white">
+        <span className="truncate font-display text-xl font-black tracking-tight sm:text-2xl">
+          {word}
+        </span>
+        <span className="mt-0.5 font-mono text-[10px] font-bold opacity-90">{count}× used</span>
+      </div>
+    </div>
+  );
+}
+
+export function InteractiveFormatDonut({
+  total,
+  segments,
+  paletteColors,
+  activeIdx,
+  onSelectIdx,
+}: {
+  total: number;
+  segments: { label: string; count: number; postSharePct: number; avgEngagement: number }[];
+  paletteColors: string[];
+  activeIdx: number;
+  onSelectIdx: (i: number) => void;
+}) {
+  const radius = 58;
+  const circumference = 2 * Math.PI * radius;
+  const sum = Math.max(1, segments.reduce((a, b) => a + b.count, 0));
+  let offsetAcc = 0;
+  const active = segments[activeIdx];
+
+  return (
+    <div className="relative mx-auto flex h-32 w-32 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90 overflow-visible">
+        <circle cx="80" cy="80" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="26" />
+        {segments.map((seg, i) => {
+          const len = (seg.count / sum) * circumference;
+          const dashOffset = -offsetAcc;
+          offsetAcc += len;
+          const isSel = activeIdx === i;
+          return (
+            <circle
+              key={seg.label}
+              cx="80"
+              cy="80"
+              r={radius}
+              fill="none"
+              stroke={paletteColors[i % paletteColors.length]}
+              strokeWidth={isSel ? "32" : "24"}
+              strokeDasharray={`${len} ${circumference - len}`}
+              strokeDashoffset={dashOffset}
+              className="cursor-pointer transition-all duration-200"
+              onClick={() => onSelectIdx(i)}
+              onMouseEnter={() => onSelectIdx(i)}
+            />
+          );
+        })}
+      </svg>
+      <div className="pointer-events-none absolute flex h-[74px] w-[74px] flex-col items-center justify-center rounded-full bg-white text-slate-950 shadow-sm ring-1 ring-slate-900/10">
+        <span className="font-display text-lg font-black leading-none">
+          {active ? `${active.postSharePct}%` : total}
+        </span>
+        <span className="mt-0.5 max-w-[60px] truncate text-[9px] font-bold uppercase text-slate-500">
+          {active ? active.label : "posts"}
+        </span>
+      </div>
     </div>
   );
 }
@@ -357,36 +498,49 @@ export function TopicProgressInfographic({
   topics,
   accentHex,
   secondaryHex,
-  textMuted,
+  tertiaryHex,
+  activeIdx,
+  onSelectIdx,
 }: {
-  topics: { topic: string; postCount: number; avgReactions: number }[];
+  topics: { topic: string; postCount: number; avgReactions: number; sharePct: number }[];
   accentHex: string;
   secondaryHex: string;
-  textMuted: string;
+  tertiaryHex: string;
+  activeIdx: number;
+  onSelectIdx: (idx: number) => void;
 }) {
   const maxPosts = Math.max(1, ...topics.map((t) => t.postCount));
-  const barPalette = [accentHex, secondaryHex, "#0ea5e9", "#10b981"];
+  const barPalette = [accentHex, secondaryHex, tertiaryHex, "#2563eb"];
 
   return (
     <div className="space-y-2">
       {topics.slice(0, 4).map((t, idx) => {
-        const pct = Math.max(18, Math.round((t.postCount / maxPosts) * 100));
+        const pct = Math.max(16, Math.round((t.postCount / maxPosts) * 100));
         const col = barPalette[idx % barPalette.length];
+        const isSel = activeIdx === idx;
         return (
-          <div key={t.topic} className="space-y-1">
+          <button
+            key={t.topic}
+            type="button"
+            onClick={() => onSelectIdx(idx)}
+            onMouseEnter={() => onSelectIdx(idx)}
+            className={`w-full rounded-xl p-1.5 text-left transition ${
+              isSel ? "bg-slate-900/5 ring-1 ring-slate-900/10" : "hover:bg-slate-900/[0.03]"
+            }`}
+          >
             <div className="flex items-center justify-between text-[11px]">
-              <span className="truncate font-bold">{t.topic}</span>
-              <span className="font-mono text-[10px] font-bold" style={{ color: textMuted }}>
+              <span className="truncate font-bold text-slate-900">{t.topic}</span>
+              <span className="font-mono text-[10px] font-bold text-slate-600">
                 {t.postCount} posts · avg {t.avgReactions}♥
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900/10">
+            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-900/10">
               <div
-                className="h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full transition-all duration-300"
                 style={{ width: `${pct}%`, backgroundColor: col }}
               />
             </div>
-          </div>
+          </button>
         );
       })}
     </div>
@@ -410,10 +564,13 @@ export function OrbitDualRingInfographic({
   const cOuter = 2 * Math.PI * rOuter;
   const rInner = 31;
   const cInner = 2 * Math.PI * rInner;
-  const ratio = followersCount > 0 ? Math.min(0.95, Math.max(0.25, connectionsCount / Math.max(1, followersCount))) : 0.72;
+  const ratio =
+    followersCount > 0
+      ? Math.min(0.94, Math.max(0.28, connectionsCount / Math.max(1, followersCount)))
+      : 0.72;
 
   return (
-    <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
+    <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
       <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
         <circle cx="56" cy="56" r={rOuter} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
         <circle
@@ -424,7 +581,7 @@ export function OrbitDualRingInfographic({
           stroke={accentHex}
           strokeWidth="8"
           strokeLinecap="round"
-          strokeDasharray={`${cOuter * 0.84} ${cOuter * 0.16}`}
+          strokeDasharray={`${cOuter * 0.85} ${cOuter * 0.15}`}
         />
         <circle cx="56" cy="56" r={rInner} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="7" />
         <circle

@@ -32,9 +32,9 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PrismIn — Your 2026 LinkedIn 4:3 Bento Wrapped Studio",
+  title: "PrismIn — Your 2026 LinkedIn 16:9 Bento Wrapped Studio",
   description:
-    "Paste any public LinkedIn profile URL to generate a 5-card 4:3 color-shifting Bento Wrapped with rich infographics, custom artwork, and instant .ZIP + PNG downloads.",
+    "Paste any public LinkedIn profile URL to generate 5 interactive 16:9 Bento cards with radar & breakout infographics and instant 1600×900 PNG + .ZIP downloads.",
 };
 
 export default function RootLayout({
