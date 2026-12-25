@@ -25,7 +25,7 @@ export function CreatorRadarInfographic({
 
   const cx = 120;
   const cy = 98;
-  const maxR = 64;
+  const maxR = 60;
 
   const getPoint = (idx: number, ratio: number) => {
     const angle = (idx / 4) * Math.PI * 2 - Math.PI / 2;
@@ -40,8 +40,8 @@ export function CreatorRadarInfographic({
 
   return (
     <div className="flex flex-1 flex-col justify-between gap-2">
-      <div className="relative mx-auto flex w-full max-w-[260px] items-center justify-center">
-        <svg viewBox="0 0 240 196" className="h-auto w-full overflow-visible">
+      <div className="relative mx-auto flex w-full max-w-[290px] items-center justify-center">
+        <svg viewBox="-26 0 292 196" className="h-auto w-full overflow-visible">
           <defs>
             <linearGradient id="radarPolyGrad" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor={accentHex} stopOpacity="0.46" />
@@ -92,7 +92,8 @@ export function CreatorRadarInfographic({
 
           {axes.map((a, i) => {
             const pt = dataPoints[i];
-            const lp = getPoint(i, 1.26);
+            const lp = getPoint(i, i === 1 || i === 3 ? 1.18 : 1.24);
+            const anchor = i === 1 ? "start" : i === 3 ? "end" : "middle";
             const isSel = activeIdx === i;
             return (
               <g
@@ -113,7 +114,7 @@ export function CreatorRadarInfographic({
                 <text
                   x={lp.x}
                   y={lp.y + 3}
-                  textAnchor="middle"
+                  textAnchor={anchor}
                   className="fill-slate-800 text-[10px] font-bold"
                 >
                   {a.label} ({a.val})

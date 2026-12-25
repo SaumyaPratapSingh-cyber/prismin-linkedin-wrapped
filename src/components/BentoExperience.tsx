@@ -390,7 +390,7 @@ export function BentoExperience({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-bold tracking-wider"
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-bold tracking-wider"
                 style={{
                   backgroundColor: pal.accentSoft,
                   borderColor: pal.borderHex,
@@ -413,9 +413,9 @@ export function BentoExperience({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <span
-                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wide"
+                className="shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wide"
                 style={{
                   borderColor: pal.borderHex,
                   color: pal.accentHex,
