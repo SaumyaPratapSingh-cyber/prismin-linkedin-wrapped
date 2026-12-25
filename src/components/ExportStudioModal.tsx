@@ -130,7 +130,7 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
     setBusyKey("zip");
     try {
       const blob = await buildAllTenBentoZip(experience);
-      downloadBlob(blob, `${slug}-10-bento-cards-2026.zip`);
+      downloadBlob(blob, `${slug}-5-bento-cards-2026.zip`);
       soundEngine.playChime("unlock");
     } finally {
       setBusyKey(null);
@@ -383,10 +383,10 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
                 </span>
               </div>
               <h4 className={`mt-3 font-display text-lg font-bold ${theme.textPrimary}`}>
-                10 Bento Cards (.ZIP &amp; .PNG)
+                5 Bento Cards (.ZIP &amp; .PNG)
               </h4>
               <p className={`mt-1 text-xs ${theme.textSecondary}`}>
-                All 10 color-shifting 1080×1350 PNG bento cards in a .zip or one mega-poster image.
+                All 5 color-shifting 1080×1350 PNG bento cards in a .zip or one mega-poster image.
               </p>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
@@ -397,7 +397,7 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
                 className="rounded-xl py-2 text-xs font-bold transition hover:opacity-90"
                 style={{ backgroundColor: theme.accent, color: theme.accentContrast }}
               >
-                {busyKey === "zip" ? "Packing..." : "10-Card .ZIP"}
+                {busyKey === "zip" ? "Packing..." : "5-Card .ZIP"}
               </button>
               <button
                 type="button"

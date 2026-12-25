@@ -135,6 +135,6 @@ describe("AI Fallback, Share Snapshot & Export Generators", () => {
     const decoded = decodeShareSnapshot(encoded);
     expect(decoded?.analytics.profile.name).toBe("Sienna Brooks");
     expect(decoded?.analytics.unseenInbox.topContacts[0].name).not.toBe("Hannah Sato");
-    expect(BENTO_SLIDE_PALETTES).toHaveLength(10);
+    expect(BENTO_SLIDE_PALETTES).toHaveLength(5);
   });
 });

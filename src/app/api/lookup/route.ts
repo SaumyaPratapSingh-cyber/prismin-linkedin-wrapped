@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import type {
-  LinkedInCommentGiven,
   LinkedInMilestoneItem,
   LinkedInPostComment,
   LinkedInPostItem,
   LinkedInRawDataset,
   PostFormat,
 } from "@/types/wrapped";
-import { cacheGet, cacheSet, checkRateLimit } from "@/lib/cache/redisOrMemory";
+import { cacheGet, cacheSet } from "@/lib/cache/redisOrMemory";
 
 function parseProfileInput(input: string): { handle: string; kind: "person" | "company" } {
   const trimmed = input.trim();
@@ -72,8 +72,7 @@ function extractMetaTag(html: string, key: string): string | undefined {
 }
 
 /**
- * Decodes the exact UTC timestamp embedded inside LinkedIn's 19-digit Snowflake ID
- * (`activity-`, `ugcPost-`, `share-`). Bit-shift >> 22 yields Unix epoch ms.
+ * Decodes the exact UTC timestamp embedded inside LinkedIn's 19-digit Snowflake ID.
  */
 function decodeActivityDate(urlOrUrn?: string): string | null {
   if (!urlOrUrn) return null;
@@ -90,9 +89,6 @@ function decodeActivityDate(urlOrUrn?: string): string | null {
   return null;
 }
 
-/**
- * Decodes the upload timestamp embedded in `media.licdn.com/.../0/<13-digit-ms>` URLs.
- */
 function decodeLicdnImageDate(url?: string): string | null {
   if (!url || !url.includes("media.licdn.com")) return null;
   const m = url.match(/\/0\/(\d{13})(?:[/?#]|$)/);
@@ -108,6 +104,14 @@ function getIsoYear(iso?: string | null): number | null {
   if (!iso) return null;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? null : d.getUTCFullYear();
+}
+
+function monthIndexFromName(raw?: string): number {
+  if (!raw) return 5;
+  const idx = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(
+    raw.slice(0, 3).toLowerCase()
+  );
+  return idx >= 0 ? idx : 5;
 }
 
 function parseShorthandNumber(raw: string): number {
@@ -151,17 +155,6 @@ function isRealMediaImageUrl(url: string | undefined): boolean {
   );
 }
 
-function peerNameFromPostUrl(url: string): string {
-  const m = url.match(/linkedin\.com\/posts\/([a-z0-9-]+?)_/i);
-  if (!m?.[1]) return "LinkedIn Peer";
-  return m[1]
-    .split("-")
-    .filter((p) => p.length > 0 && !/^\d+$/.test(p) && !/^[a-f0-9]{7,}$/i.test(p))
-    .slice(0, 3)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ") || "LinkedIn Peer";
-}
-
 function cleanDisplayNameFromTitle(title: string | undefined, handle: string): string {
   if (title) {
     const raw = title
@@ -183,16 +176,9 @@ function cleanDisplayNameFromTitle(title: string | undefined, handle: string): s
   );
 }
 
-function extractPostImage(item: Record<string, unknown>): string | undefined {
+function extractApifyPostImage(item: Record<string, unknown>): string | undefined {
   if (typeof item.imageUrl === "string" && isRealMediaImageUrl(item.imageUrl)) {
     return item.imageUrl;
-  }
-  if (Array.isArray(item.images) && item.images.length > 0) {
-    const first = item.images[0];
-    if (typeof first === "string" && first.startsWith("https://")) return first;
-    if (first && typeof first === "object" && typeof (first as { url?: unknown }).url === "string") {
-      return (first as { url: string }).url;
-    }
   }
   if (Array.isArray(item.postImages) && item.postImages.length > 0) {
     const first = item.postImages[0];
@@ -201,9 +187,19 @@ function extractPostImage(item: Record<string, unknown>): string | undefined {
       return (first as { url: string }).url;
     }
   }
+  if (Array.isArray(item.images) && item.images.length > 0) {
+    const first = item.images[0];
+    if (typeof first === "string" && first.startsWith("https://")) return first;
+    if (first && typeof first === "object" && typeof (first as { url?: unknown }).url === "string") {
+      return (first as { url: string }).url;
+    }
+  }
   if (item.document && typeof item.document === "object") {
-    const thumb = (item.document as { thumbnail?: unknown }).thumbnail;
-    if (typeof thumb === "string" && thumb.startsWith("https://")) return thumb;
+    const doc = item.document as { thumbnail?: unknown; coverPages?: { imageUrls?: string[] }[] };
+    if (typeof doc.thumbnail === "string" && doc.thumbnail.startsWith("https://")) return doc.thumbnail;
+    if (Array.isArray(doc.coverPages) && doc.coverPages[0]?.imageUrls?.[0]) {
+      return doc.coverPages[0].imageUrls[0];
+    }
   }
   if (item.video && typeof item.video === "object") {
     const thumb = (item.video as { thumbnail?: unknown }).thumbnail;
@@ -212,115 +208,290 @@ function extractPostImage(item: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-async function fetchPublicLinkedInProfileHtml(
+/**
+ * Primary Live Engine: Apify HarvestAPI Profile + Posts (No Cookies).
+ * Returns exact live followers, exact connections (e.g. 3.1k), current headline,
+ * 800x800 profile photo, strict 2026 milestones, and all authored 2026 posts with
+ * exact reactions, comments, shares, timestamps, and images (~$0.02/lookup).
+ */
+async function fetchViaApify(
   handle: string,
   kind: "person" | "company",
   targetYear: number
-): Promise<{
-  profileHint?: { name: string; headline: string; avatarUrl?: string };
-  dataset?: LinkedInRawDataset;
-} | null> {
+): Promise<LinkedInRawDataset | null> {
+  const tokens = getKeyPool(process.env.APIFY_API_TOKEN);
+  if (tokens.length === 0) return null;
+
+  const postsActorId = process.env.APIFY_LINKEDIN_ACTOR_ID || "harvestapi~linkedin-profile-posts";
+  const profileActorId = "harvestapi~linkedin-profile-scraper";
   const segment = kind === "company" ? "company" : "in";
-  const profileUrl = `https://www.linkedin.com/${segment}/${encodeURIComponent(handle)}/`;
-  try {
-    const res = await fetch(profileUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      redirect: "follow",
-      cache: "no-store",
-    });
+  const linkedinUrl = `https://www.linkedin.com/${segment}/${encodeURIComponent(handle)}/`;
+  const postedLimitDate = `${targetYear}-01-01T00:00:00.000Z`;
 
-    if (!res.ok) return null;
-    if (res.url.includes("authwall") || res.url.includes("/login")) return null;
+  for (const token of tokens) {
+    try {
+      const [profileRes, postsRes] = await Promise.all([
+        kind === "person"
+          ? fetch(
+              `https://api.apify.com/v2/acts/${profileActorId}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  profileScraperMode: "Profile details no email ($4 per 1k)",
+                  queries: [linkedinUrl],
+                }),
+              }
+            ).catch(() => null)
+          : Promise.resolve(null),
+        fetch(
+          `https://api.apify.com/v2/acts/${postsActorId}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              targetUrls: [linkedinUrl],
+              maxPosts: 40,
+              postedLimitDate,
+              includeQuotePosts: true,
+              includeReposts: false,
+              scrapeReactions: false,
+              scrapeComments: false,
+            }),
+          }
+        ).catch(() => null),
+      ]);
 
-    const html = await res.text();
-    const ogTitle = extractMetaTag(html, "og:title") || "";
-    const ogDesc = extractMetaTag(html, "og:description") || "";
-    const ogImage = extractMetaTag(html, "og:image");
+      const profRaw =
+        profileRes && profileRes.ok
+          ? ((await profileRes.json()) as Record<string, unknown>[])
+          : [];
+      const pData = Array.isArray(profRaw) ? (profRaw[0] ?? null) : null;
 
-    const rawName = ogTitle.split(/\s+[-|]\s+/)[0]?.trim();
-    if (!rawName || /^linkedin$/i.test(rawName) || /sign in|join/i.test(rawName)) {
-      return null;
-    }
+      const postItems =
+        postsRes && postsRes.ok
+          ? ((await postsRes.json()) as Record<string, unknown>[])
+          : [];
+      const rawPosts = Array.isArray(postItems) ? postItems : [];
 
-    const headlineFromTitle = ogTitle.split(/\s+[-|]\s+/).slice(1, -1).join(" · ").trim();
-    const headline = headlineFromTitle || ogDesc.slice(0, 140) || "LinkedIn Professional";
+      if (!pData && rawPosts.length === 0) continue;
 
-    const posts: LinkedInPostItem[] = [];
-    const jsonLdMatches = html.matchAll(
-      /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
-    );
-    for (const m of jsonLdMatches) {
-      try {
-        const parsed = JSON.parse(m[1]) as Record<string, unknown>;
-        const graph = Array.isArray(parsed["@graph"])
-          ? (parsed["@graph"] as Record<string, unknown>[])
-          : [parsed];
-        for (const node of graph) {
-          const type = String(node["@type"] || "");
-          if (/Article|SocialMediaPosting/i.test(type)) {
-            const text = String(node.headline || node.articleBody || node.description || "").trim();
-            const rawDate =
-              (typeof node.datePublished === "string" && node.datePublished) ||
-              decodeActivityDate(typeof node.url === "string" ? node.url : undefined);
-            if (!rawDate || getIsoYear(rawDate) !== targetYear) continue;
-            if (text.length > 15) {
-              posts.push({
-                id: `ld-${posts.length + 1}`,
-                date: rawDate,
-                text,
-                format: "article",
-                reactions: 0,
-                comments: 0,
-                reposts: 0,
-                url: typeof node.url === "string" ? node.url : undefined,
-              });
-            }
+      const firstPost = rawPosts[0] ?? {};
+      const postAuthor = (firstPost.author as Record<string, unknown> | undefined) ?? {};
+      const authorAvatarObj = (postAuthor.avatar as { url?: string } | undefined) ?? {};
+
+      // Parse strictly authored targetYear (2026) posts with exact engagement
+      const posts: LinkedInPostItem[] = [];
+      for (const it of rawPosts) {
+        const text =
+          typeof it.content === "string"
+            ? it.content
+            : typeof it.text === "string"
+              ? it.text
+              : "";
+        if (!text.trim()) continue;
+
+        const postUrl =
+          typeof it.linkedinUrl === "string"
+            ? it.linkedinUrl
+            : typeof it.url === "string"
+              ? it.url
+              : undefined;
+
+        const postedAtRaw = it.postedAt as { date?: string; timestamp?: number } | string | undefined;
+        let isoDate: string | null = null;
+        if (postedAtRaw && typeof postedAtRaw === "object") {
+          if (typeof postedAtRaw.date === "string") isoDate = postedAtRaw.date;
+          else if (typeof postedAtRaw.timestamp === "number") {
+            isoDate = new Date(postedAtRaw.timestamp).toISOString();
+          }
+        } else if (typeof postedAtRaw === "string") {
+          isoDate = postedAtRaw;
+        }
+        if (!isoDate) {
+          isoDate =
+            decodeActivityDate(String(it.id || it.shareUrn || postUrl || "")) ||
+            (typeof it.date === "string" ? it.date : null);
+        }
+
+        // Strict targetYear (2026) filter — never include 2025 or older posts
+        if (!isoDate || getIsoYear(isoDate) !== targetYear) continue;
+
+        const eng = (it.engagement as Record<string, unknown> | undefined) ?? {};
+        const reactions = Number(eng.likes ?? it.likesCount ?? it.reactionsCount ?? 0);
+        const comments = Number(eng.comments ?? it.commentsCount ?? 0);
+        const reposts = Number(eng.shares ?? it.repostsCount ?? it.sharesCount ?? 0);
+
+        const imgCount = Array.isArray(it.postImages) ? it.postImages.length : 0;
+        let format: PostFormat = "text";
+        if (it.document) format = "carousel";
+        else if (it.video) format = "video";
+        else if (it.poll) format = "poll";
+        else if (it.article) format = "article";
+        else if (imgCount > 1) format = "carousel";
+        else if (imgCount === 1) format = "image";
+
+        const rawComments = Array.isArray(it.comments) ? it.comments : [];
+        const topComments: LinkedInPostComment[] = rawComments
+          .slice(0, 4)
+          .map((c) => {
+            const co = (c as Record<string, unknown>) || {};
+            const cAuthor = (co.author as Record<string, unknown> | undefined) ?? {};
+            return {
+              author: String(cAuthor.name || co.authorName || "LinkedIn Peer"),
+              text: String(co.text || co.commentary || "").slice(0, 220),
+              url: typeof cAuthor.linkedinUrl === "string" ? cAuthor.linkedinUrl : undefined,
+            };
+          })
+          .filter((c) => c.text.length > 0);
+
+        posts.push({
+          id: String(it.id || it.shareUrn || `apify-${posts.length + 1}`),
+          date: new Date(isoDate).toISOString(),
+          text: text.trim(),
+          format,
+          reactions: Number.isFinite(reactions) ? reactions : 0,
+          comments: Number.isFinite(comments) ? Math.max(comments, topComments.length) : topComments.length,
+          reposts: Number.isFinite(reposts) ? reposts : 0,
+          url: postUrl,
+          imageUrl: extractApifyPostImage(it),
+          mediaCount: imgCount > 0 ? imgCount : undefined,
+          topCommenter: topComments[0]?.author,
+          topComments: topComments.length > 0 ? topComments : undefined,
+        });
+      }
+
+      // Extract exact profile identity + strictly targetYear (2026) career milestones
+      const fullName =
+        pData && (pData.firstName || pData.lastName)
+          ? `${String(pData.firstName || "")} ${String(pData.lastName || "")}`.trim()
+          : typeof postAuthor.name === "string"
+            ? postAuthor.name
+            : cleanDisplayNameFromTitle(undefined, handle);
+
+      const headline =
+        (pData && typeof pData.headline === "string" && pData.headline) ||
+        (typeof postAuthor.info === "string" && postAuthor.info) ||
+        (kind === "company" ? "Company Page on LinkedIn" : `${targetYear} LinkedIn Creator`);
+
+      const locObj = (pData?.location as { linkedinText?: string; parsed?: { text?: string } } | undefined) ?? {};
+      const location = locObj.parsed?.text || locObj.linkedinText || undefined;
+
+      const followersCount =
+        Number(pData?.followerCount ?? pData?.followersCount ?? 0) || undefined;
+      const connectionsCount =
+        Number(pData?.connectionsCount ?? pData?.connectionCount ?? 0) || undefined;
+
+      const profilePicObj = pData?.profilePicture as { url?: string } | undefined;
+      const avatarUrl =
+        (typeof pData?.photo === "string" && pData.photo) ||
+        profilePicObj?.url ||
+        authorAvatarObj.url ||
+        undefined;
+
+      const rawSkills = Array.isArray(pData?.skills) ? pData.skills : [];
+      const skills = rawSkills
+        .map((s) => (typeof s === "string" ? s : String((s as { name?: unknown }).name || "")))
+        .filter((s) => s.length >= 2)
+        .slice(0, 16);
+
+      const milestones: LinkedInMilestoneItem[] = [];
+      const yearStr = String(targetYear);
+
+      const expList = Array.isArray(pData?.experience) ? (pData.experience as Record<string, unknown>[]) : [];
+      for (const exp of expList) {
+        const start = exp.startDate as { year?: number; month?: string } | undefined;
+        const end = exp.endDate as { year?: number; month?: string } | undefined;
+        if (start?.year === targetYear || end?.year === targetYear) {
+          const mIdx = monthIndexFromName(
+            start?.year === targetYear ? start.month : end?.month
+          );
+          const title = String(exp.position || exp.title || "").trim();
+          const org = String(exp.companyName || "").trim();
+          if (title) {
+            milestones.push({
+              date: new Date(Date.UTC(targetYear, mIdx, 15, 10, 0, 0)).toISOString(),
+              title,
+              organization: org || undefined,
+              kind: "position",
+            });
           }
         }
-      } catch {
-        // Ignore malformed script tag
       }
-    }
 
-    const profileHint = {
-      name: rawName,
-      headline,
-      avatarUrl: ogImage && !ogImage.includes("static.licdn.com/sc/h/") ? ogImage : undefined,
-    };
+      const certList = Array.isArray(pData?.certifications)
+        ? (pData.certifications as Record<string, unknown>[])
+        : [];
+      for (const cert of certList) {
+        const issuedAt = String(cert.issuedAt || "");
+        if (!issuedAt.includes(yearStr)) continue;
+        const title = String(cert.title || "").trim();
+        if (title) {
+          milestones.push({
+            date: new Date(Date.UTC(targetYear, monthIndexFromName(issuedAt.split(/\s+/)[0]), 15, 10, 0, 0)).toISOString(),
+            title,
+            organization: typeof cert.issuedBy === "string" ? cert.issuedBy : undefined,
+            kind: "certification",
+          });
+        }
+      }
 
-    if (posts.length > 0) {
+      const awardList = Array.isArray(pData?.honorsAndAwards)
+        ? (pData.honorsAndAwards as Record<string, unknown>[])
+        : [];
+      for (const aw of awardList) {
+        const issuedAt = String(aw.issuedAt || "");
+        if (!issuedAt.includes(yearStr)) continue;
+        const title = String(aw.title || "").trim();
+        if (title) {
+          milestones.push({
+            date: new Date(Date.UTC(targetYear, monthIndexFromName(issuedAt.split(/\s+/)[0]), 15, 10, 0, 0)).toISOString(),
+            title,
+            organization: typeof aw.issuedBy === "string" ? aw.issuedBy : undefined,
+            kind: "award",
+          });
+        }
+      }
+
+      const galleryImages = posts
+        .map((p) => p.imageUrl)
+        .filter((u): u is string => Boolean(u))
+        .slice(0, 8);
+
       return {
-        profileHint,
-        dataset: {
-          year: targetYear,
-          source: "url",
-          profile: { ...profileHint, handle },
-          posts,
-          commentsGiven: [],
-          reactionsGivenCount: 0,
-          messages: [],
-          connections: [],
-          milestones: [],
-          capabilities: {
-            hasPosts: true,
-            hasExactEngagement: false,
-            hasMessages: false,
-            hasCommentsGiven: false,
-            hasConnections: false,
-          },
+        year: targetYear,
+        source: "url",
+        profile: {
+          name: fullName,
+          headline,
+          handle,
+          avatarUrl,
+          location,
+          openToWork: Boolean(pData?.openToWork),
+          followersCount,
+          connectionsCount,
+          skills,
+        },
+        posts: posts.slice(0, 60),
+        commentsGiven: [],
+        reactionsGivenCount: 0,
+        messages: [],
+        connections: [],
+        milestones: milestones.slice(0, 10),
+        galleryImages,
+        capabilities: {
+          hasPosts: posts.length > 0,
+          hasExactEngagement: true,
+          hasMessages: false,
+          hasCommentsGiven: false,
+          hasConnections: Boolean(connectionsCount),
         },
       };
+    } catch {
+      // Try next token
     }
-
-    return { profileHint };
-  } catch {
-    return null;
   }
+  return null;
 }
 
 async function fetchViaRapidApi(
@@ -369,7 +540,6 @@ async function fetchViaRapidApi(
           decodeActivityDate(String(item.urn || postUrl || "")) ||
           (typeof item.posted === "string" ? item.posted : undefined) ||
           (typeof item.post_date === "string" ? item.post_date : undefined);
-        // Strictly filter to targetYear (2026)
         if (!isoDate || getIsoYear(isoDate) !== targetYear) continue;
 
         posts.push({
@@ -383,7 +553,7 @@ async function fetchViaRapidApi(
           comments: Number(item.num_comments || 0),
           reposts: Number(item.num_reposts || 0),
           url: postUrl,
-          imageUrl: extractPostImage(item),
+          imageUrl: extractApifyPostImage(item),
         });
       }
 
@@ -418,139 +588,11 @@ async function fetchViaRapidApi(
           hasExactEngagement: posts.some((p) => p.reactions > 0 || p.comments > 0),
           hasMessages: false,
           hasCommentsGiven: false,
-          hasConnections: false,
+          hasConnections: Boolean(pData.connection_count),
         },
       };
     } catch {
       // Try next key in pool
-    }
-  }
-  return null;
-}
-
-async function fetchViaApify(
-  handle: string,
-  kind: "person" | "company",
-  targetYear: number
-): Promise<LinkedInRawDataset | null> {
-  const tokens = getKeyPool(process.env.APIFY_API_TOKEN);
-  if (tokens.length === 0) return null;
-
-  const actorId = process.env.APIFY_LINKEDIN_ACTOR_ID || "harvestapi~linkedin-profile-posts";
-  const segment = kind === "company" ? "company" : "in";
-  const linkedinUrl = `https://www.linkedin.com/${segment}/${encodeURIComponent(handle)}/`;
-
-  for (const token of tokens) {
-    try {
-      const res = await fetch(
-        `https://api.apify.com/v2/acts/${actorId}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            targetUrls: [linkedinUrl],
-            profileUrls: [linkedinUrl],
-            maxPosts: 60,
-          }),
-        }
-      );
-      if (!res.ok) continue;
-      const items = (await res.json()) as Record<string, unknown>[];
-      if (!Array.isArray(items) || items.length === 0) continue;
-
-      const first = items[0] || {};
-      const author = (first.author as Record<string, unknown> | undefined) ?? {};
-      const posts: LinkedInPostItem[] = [];
-
-      for (const it of items) {
-        const text = typeof it.content === "string" ? it.content : typeof it.text === "string" ? it.text : "";
-        if (!text.trim()) continue;
-        const postUrl = typeof it.url === "string" ? it.url : typeof it.linkedinUrl === "string" ? it.linkedinUrl : undefined;
-        const isoDate =
-          decodeActivityDate(String(it.urn || postUrl || it.id || "")) ||
-          (typeof it.postedAt === "string"
-            ? it.postedAt
-            : it.postedAt && typeof it.postedAt === "object" && typeof (it.postedAt as { date?: unknown }).date === "string"
-              ? (it.postedAt as { date: string }).date
-              : typeof it.date === "string"
-                ? it.date
-                : undefined);
-
-        // Strictly filter to targetYear (2026)
-        if (!isoDate || getIsoYear(isoDate) !== targetYear) continue;
-
-        const eng = (it.engagement as Record<string, unknown> | undefined) ?? {};
-        const reactions = Number(it.likesCount || it.reactionsCount || eng.likes || 0);
-        const comments = Number(it.commentsCount || eng.comments || 0);
-        const reposts = Number(it.repostsCount || it.sharesCount || eng.shares || 0);
-
-        const rawComments = Array.isArray(it.comments) ? it.comments : [];
-        const topComments: LinkedInPostComment[] = rawComments
-          .slice(0, 4)
-          .map((c) => {
-            const co = (c as Record<string, unknown>) || {};
-            const cAuthor = (co.author as Record<string, unknown> | undefined) ?? {};
-            return {
-              author: String(cAuthor.name || co.authorName || "LinkedIn Peer"),
-              text: String(co.text || co.commentary || "").slice(0, 180),
-              url: typeof cAuthor.linkedinUrl === "string" ? cAuthor.linkedinUrl : undefined,
-            };
-          })
-          .filter((c) => c.text.length > 0);
-
-        posts.push({
-          id: String(it.urn || it.id || `apify-${posts.length + 1}`),
-          date: new Date(isoDate).toISOString(),
-          text: text.trim(),
-          format: mapFormat(String(it.type || (it.document ? "carousel" : it.video ? "video" : "text"))),
-          reactions,
-          comments: Math.max(comments, topComments.length),
-          reposts,
-          url: postUrl,
-          imageUrl: extractPostImage(it),
-          topCommenter: topComments[0]?.author,
-          topComments: topComments.length > 0 ? topComments : undefined,
-        });
-      }
-
-      if (posts.length === 0) continue;
-
-      const galleryImages = posts
-        .map((p) => p.imageUrl)
-        .filter((u): u is string => Boolean(u))
-        .slice(0, 8);
-
-      return {
-        year: targetYear,
-        source: "url",
-        profile: {
-          name: String(author.name || first.authorName || handle),
-          headline: String(author.headline || first.authorHeadline || "LinkedIn Creator"),
-          handle,
-          avatarUrl:
-            typeof author.avatar === "string"
-              ? author.avatar
-              : author.avatar && typeof author.avatar === "object" && typeof (author.avatar as { url?: unknown }).url === "string"
-                ? (author.avatar as { url: string }).url
-                : undefined,
-        },
-        posts: posts.slice(0, 60),
-        commentsGiven: [],
-        reactionsGivenCount: 0,
-        messages: [],
-        connections: [],
-        milestones: [],
-        galleryImages,
-        capabilities: {
-          hasPosts: true,
-          hasExactEngagement: posts.some((p) => p.reactions > 0 || p.comments > 0),
-          hasMessages: false,
-          hasCommentsGiven: false,
-          hasConnections: false,
-        },
-      };
-    } catch {
-      // Try next token
     }
   }
   return null;
@@ -630,9 +672,6 @@ async function tavilyExtract(
   }
 }
 
-/**
- * Parses clean post body + real public comments out of a Tavily-extracted LinkedIn post page.
- */
 function parseExtractedPostMarkdown(rawContent: string): {
   bodyText: string;
   comments: LinkedInPostComment[];
@@ -640,12 +679,10 @@ function parseExtractedPostMarkdown(rawContent: string): {
 } {
   let text = rawContent;
 
-  // Prefer slicing strictly after LinkedIn's post feed-actor header (`trk=public_post_feed-actor-name`)
   const actorMatch = text.match(/trk=public_post_feed-actor-name\)\s*(?:\n+\s*|\s*)(?:\d+[mhdwMy]|1mo)?\s*\n+/i);
   if (actorMatch && actorMatch.index !== undefined) {
     text = text.slice(actorMatch.index + actorMatch[0].length).trim();
   } else {
-    // Fallback: strip LinkedIn guest shell header if present
     const signInEnd = text.search(/\[Sign in\]\(https:\/\/(?:www\.)?linkedin\.com\/login/);
     if (signInEnd >= 0 && signInEnd < 2400) {
       const afterSignIn = text.slice(signInEnd);
@@ -654,16 +691,13 @@ function parseExtractedPostMarkdown(rawContent: string): {
     }
   }
 
-  // Strip trailing auth prompt
   text = text.replace(/\[See more comments\][\s\S]*$/i, "").trim();
 
-  // Extract inline `media.licdn.com` post photo
   const imgMatch = text.match(
     /https:\/\/media\.licdn\.com\/[^\s)\]">]+(?:feedshare|articleshare|image-shrink)[^\s)\]">]*/i
   );
   const imageUrl = imgMatch?.[0];
 
-  // Parse public comment blocks anchored on `linkedin.com/in/...` (matching `www.`, `in.`, `uk.`, etc.)
   const commentRe =
     /\[([^\]]{2,60})\]\((https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/in\/[^)?\s]+)[^)]*\)\s*(?:\d+[mhdwMy]|1mo)?\s*\n+([\s\S]*?)(?=\n+\[[^\]]{2,60}\]\(https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/in\/|$)/g;
   const comments: LinkedInPostComment[] = [];
@@ -682,7 +716,7 @@ function parseExtractedPostMarkdown(rawContent: string): {
       .replace(/\b(?:Report this comment|Like|Reply)\b/gi, "")
       .replace(/\s+/g, " ")
       .trim();
-    if (commentText.length >= 3 && !/^(?:View profile|Report this|Like|Reply)/i.test(commentText) && comments.length < 8) {
+    if (commentText.length >= 3 && !/^(?:View profile)/i.test(commentText) && comments.length < 8) {
       comments.push({ author, text: commentText.slice(0, 220), url });
     }
   }
@@ -701,10 +735,6 @@ function parseExtractedPostMarkdown(rawContent: string): {
   return { bodyText, comments, imageUrl };
 }
 
-/**
- * Parses Tavily-extracted LinkedIn profile markdown into identity, strict-targetYear milestones,
- * skills, authored targetYear posts, and liked peer posts.
- */
 function parseExtractedProfileMarkdown(
   rawMd: string,
   handle: string,
@@ -718,8 +748,6 @@ function parseExtractedProfileMarkdown(
   skills: string[];
   milestones: LinkedInMilestoneItem[];
   authoredPosts: LinkedInPostItem[];
-  likedPeers: LinkedInCommentGiven[];
-  reactionsGivenCount: number;
   galleryImages: string[];
 } {
   const nameMatch = rawMd.match(/^#\s+([^\n]+)/m);
@@ -736,7 +764,9 @@ function parseExtractedProfileMarkdown(
   const headline = headlineMatch?.[1]?.trim() || linesAfterName[0]?.slice(0, 160);
 
   const locMatch = rawMd.match(/\*\*Location:\*\*\s*(.+)/i);
-  const location = locMatch?.[1]?.trim() || linesAfterName.find((l) => /United States|India|UK|Canada|Area|Remote|Germany|Singapore|Ireland/i.test(l));
+  const location =
+    locMatch?.[1]?.trim() ||
+    linesAfterName.find((l) => /United States|India|UK|Canada|Area|Remote|Germany|Singapore|Ireland/i.test(l));
 
   const followersMatch = rawMd.match(/([\d,]+)\s+followers/i);
   const followersCount = followersMatch?.[1] ? parseShorthandNumber(followersMatch[1]) : undefined;
@@ -744,7 +774,6 @@ function parseExtractedProfileMarkdown(
   const connsMatch = rawMd.match(/([\d,]+\+?)\s+connections/i);
   const connectionsCount = connsMatch?.[1] ? parseShorthandNumber(connsMatch[1]) : undefined;
 
-  // Skills section
   const skills: string[] = [];
   const skillsSec = rawMd.match(/## Skills\s*\n([\s\S]*?)(?=\n## |$)/i);
   if (skillsSec?.[1]) {
@@ -752,11 +781,10 @@ function parseExtractedProfileMarkdown(
       .split(/\r?\n|,/)
       .map((s) => s.replace(/^[-*]\s*/, "").replace(/\*\*/g, "").trim())
       .filter((s) => s.length >= 2 && s.length <= 42)
-      .slice(0, 18)
+      .slice(0, 16)
       .forEach((s) => skills.push(s));
   }
 
-  // Strictly extract targetYear (2026) milestones from Experience, Certifications, Awards, Publications
   const milestones: LinkedInMilestoneItem[] = [];
   const sectionConfigs: { re: RegExp; kind: LinkedInMilestoneItem["kind"] }[] = [
     { re: /## Experience\s*\n([\s\S]*?)(?=\n## |$)/i, kind: "position" },
@@ -779,13 +807,10 @@ function parseExtractedProfileMarkdown(
       const title = cLines[0];
       if (!title || title.length < 3 || milestones.length >= 10) continue;
       const monthMatch = chunk.match(new RegExp(`(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+${yearStr}`, "i"));
-      const monthIdx = monthMatch
-        ? ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(
-            monthMatch[1].slice(0, 3).toLowerCase()
-          )
-        : 5;
       milestones.push({
-        date: new Date(Date.UTC(targetYear, Math.max(0, monthIdx), 15, 10, 0, 0)).toISOString(),
+        date: new Date(
+          Date.UTC(targetYear, monthIndexFromName(monthMatch?.[1]), 15, 10, 0, 0)
+        ).toISOString(),
         title: title.slice(0, 90),
         organization: cLines[1]?.slice(0, 60),
         kind: cfg.kind,
@@ -793,72 +818,51 @@ function parseExtractedProfileMarkdown(
     }
   }
 
-  // Activity / Recent Activity: separate AUTHORED 2026 posts from LIKED 2026 peer posts!
+  // Strictly extract AUTHORED targetYear (2026) posts — ignore liked/reposted peer items
   const authoredPosts: LinkedInPostItem[] = [];
-  const likedPeers: LinkedInCommentGiven[] = [];
   const galleryImages: string[] = [];
-  let reactionsGivenCount = 0;
 
   const actSec = rawMd.match(/## (?:Recent )?Activity\s*\n([\s\S]*?)(?=\n## |$)/i);
   if (actSec?.[1]) {
     const items = actSec[1].split(/\n(?=-\s+\*\*)/);
     for (const item of items) {
+      if (/\*\*Liked By:\*\*|\bliked this\b/i.test(item)) continue;
       const postUrlMatch = item.match(/https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/(?:posts|pulse)\/[^\s)\]">]+/i);
       const postUrl = postUrlMatch?.[0];
+      if (!postUrl || !urlMatchesHandle(postUrl, handle)) continue;
+
       const imgMatch = item.match(/https:\/\/media\.licdn\.com\/[^\s)\]">]+/i);
       const imageUrl = imgMatch?.[0];
 
-      // Determine REAL timestamp from Snowflake ID or licdn upload ms
       const realDate = decodeActivityDate(postUrl) || decodeLicdnImageDate(imageUrl);
-      const itemYear = getIsoYear(realDate);
-      // STRICT targetYear filter: drop 2025/2024/older items!
-      if (!realDate || itemYear !== targetYear) continue;
+      if (!realDate || getIsoYear(realDate) !== targetYear) continue;
 
       if (imageUrl && isRealMediaImageUrl(imageUrl) && !galleryImages.includes(imageUrl)) {
         galleryImages.push(imageUrl);
       }
 
-      const isLikedMarker = /\*\*Liked By:\*\*|\bliked this\b/i.test(item);
-      const isAuthorUrl = Boolean(postUrl && urlMatchesHandle(postUrl, handle));
-      const isSharedByAuthor = new RegExp(
-        `${(name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(?:shared|posted|reposted) this`,
-        "i"
-      ).test(item);
-
       const cleanText = item
         .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
         .replace(/\[View Post\]\([^)]+\)/gi, " ")
         .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/\*\*Liked By:\*\*/gi, "")
         .replace(/^\s*-\s*\*\*|\*\*\s*$/g, "")
         .replace(/\.\.\.more/gi, "")
         .replace(/\s+/g, " ")
         .trim();
 
-      if ((isAuthorUrl || (isSharedByAuthor && !isLikedMarker)) && cleanText.length >= 20) {
+      if (cleanText.length >= 20) {
         const eng = parseEngagementFromText(item);
         authoredPosts.push({
-          id: postUrl?.match(/activity-(\d+)/)?.[1] || `act-${authoredPosts.length + 1}`,
+          id: postUrl.match(/activity-(\d+)/)?.[1] || `act-${authoredPosts.length + 1}`,
           date: realDate,
           text: cleanText.slice(0, 1200),
-          format: imageUrl ? "image" : postUrl?.includes("/pulse/") ? "article" : "text",
+          format: imageUrl ? "image" : postUrl.includes("/pulse/") ? "article" : "text",
           reactions: eng.reactions,
           comments: eng.comments,
           reposts: eng.reposts,
           url: postUrl,
           imageUrl: imageUrl && isRealMediaImageUrl(imageUrl) ? imageUrl : undefined,
         });
-      } else if (isLikedMarker || (postUrl && !isAuthorUrl)) {
-        reactionsGivenCount += 1;
-        if (postUrl) {
-          likedPeers.push({
-            id: `liked-${likedPeers.length + 1}`,
-            date: realDate,
-            text: cleanText.slice(0, 180),
-            targetAuthor: peerNameFromPostUrl(postUrl),
-            postUrl,
-          });
-        }
       }
     }
   }
@@ -872,8 +876,6 @@ function parseExtractedProfileMarkdown(
     skills,
     milestones,
     authoredPosts,
-    likedPeers,
-    reactionsGivenCount,
     galleryImages,
   };
 }
@@ -897,7 +899,6 @@ async function fetchViaSearchIntelligence(
   let serperImageHits: { imageUrl?: string; link?: string; title?: string }[] = [];
 
   await Promise.all([
-    // A. Tavily Extract on profile URL (full markdown with Experience, Certs, Skills, Activity & exact Snowflake URLs!)
     (async () => {
       for (const apiKey of tavilyKeys) {
         const res = await tavilyExtract(apiKey, [profileUrl], true);
@@ -907,7 +908,6 @@ async function fetchViaSearchIntelligence(
         }
       }
     })(),
-    // B. Serper Profile + 2026 Posts (strict `after:` filter) + Real LinkedIn Images
     (async () => {
       for (const apiKey of serperKeys) {
         const afterDate = `${targetYear - 1}-12-31`;
@@ -950,8 +950,6 @@ async function fetchViaSearchIntelligence(
         skills: [] as string[],
         milestones: [] as LinkedInMilestoneItem[],
         authoredPosts: [] as LinkedInPostItem[],
-        likedPeers: [] as LinkedInCommentGiven[],
-        reactionsGivenCount: 0,
         galleryImages: [] as string[],
       };
 
@@ -967,7 +965,6 @@ async function fetchViaSearchIntelligence(
     exactSerperProfile?.snippet?.slice(0, 140) ||
     (kind === "company" ? "Company Page on LinkedIn" : "LinkedIn Professional");
 
-  // Pick REAL LinkedIn profile avatar from Serper Images
   const avatarHit =
     serperImageHits.find(
       (i) =>
@@ -980,23 +977,21 @@ async function fetchViaSearchIntelligence(
     );
   const avatarUrl = avatarHit?.imageUrl;
 
-  // Collect real targetYear (2026) post photos from Serper Images + Profile Activity
   const galleryImages = [...parsedProfile.galleryImages];
   for (const hit of serperImageHits) {
     const imgUrl = hit.imageUrl;
     if (!imgUrl || !isRealMediaImageUrl(imgUrl) || imgUrl.includes("profile-displayphoto")) continue;
     const imgDate = decodeLicdnImageDate(imgUrl);
-    if (imgDate && getIsoYear(imgDate) !== targetYear) continue; // drop 2025/2024 images!
+    if (imgDate && getIsoYear(imgDate) !== targetYear) continue;
     if (!galleryImages.includes(imgUrl)) galleryImages.push(imgUrl);
   }
 
-  // Merge strictly-2026 authored posts from Profile Activity + Serper
   const seenUrls = new Set<string>();
   const seenSnippets = new Set<string>();
   const posts: LinkedInPostItem[] = [];
 
   const addUniquePost = (p: LinkedInPostItem) => {
-    if (getIsoYear(p.date) !== targetYear) return; // HARD 2026 guard
+    if (getIsoYear(p.date) !== targetYear) return;
     const urlKey = p.url?.split("?")[0].toLowerCase();
     const textKey = p.text.slice(0, 56).toLowerCase();
     if ((urlKey && seenUrls.has(urlKey)) || seenSnippets.has(textKey)) return;
@@ -1009,11 +1004,8 @@ async function fetchViaSearchIntelligence(
 
   for (const row of serperPostRows) {
     if (!row.snippet || row.snippet.length < 24 || !row.link) continue;
-    // Strict author match so another person's post never leaks in
-    const urlMatch = urlMatchesHandle(row.link, handle);
-    if (!urlMatch) continue;
+    if (!urlMatchesHandle(row.link, handle)) continue;
 
-    // Exact Snowflake timestamp from LinkedIn activity ID -> strictly enforce targetYear (2026)
     const snowflakeIso = decodeActivityDate(row.link);
     const parsedRowDate = row.date ? new Date(row.date) : null;
     const rowIso =
@@ -1035,10 +1027,11 @@ async function fetchViaSearchIntelligence(
     });
   }
 
-  // Batch Tavily Extract on up to 6 authored 2026 post URLs to pull FULL text, real comments & real images!
   const enrichableUrls = posts
     .map((p) => p.url)
-    .filter((u): u is string => Boolean(u && /^https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/(?:posts|pulse)\//i.test(u)))
+    .filter((u): u is string =>
+      Boolean(u && /^https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/(?:posts|pulse)\//i.test(u))
+    )
     .slice(0, 6);
 
   if (enrichableUrls.length > 0 && tavilyKeys.length > 0) {
@@ -1071,23 +1064,7 @@ async function fetchViaSearchIntelligence(
     }
   }
 
-  // Assign real 2026 gallery images to posts that lacked inline images so Card 02 showcases real photos
-  let gIdx = 0;
-  for (const p of posts) {
-    if (!p.imageUrl && gIdx < galleryImages.length) {
-      p.imageUrl = galleryImages[gIdx++];
-      if (p.format === "text") p.format = "image";
-    }
-  }
-
-  if (
-    !profileExtract &&
-    !exactSerperProfile &&
-    posts.length === 0 &&
-    parsedProfile.milestones.length === 0 &&
-    parsedProfile.likedPeers.length === 0 &&
-    !avatarUrl
-  ) {
+  if (!profileExtract && !exactSerperProfile && posts.length === 0 && parsedProfile.milestones.length === 0 && !avatarUrl) {
     return null;
   }
 
@@ -1105,8 +1082,8 @@ async function fetchViaSearchIntelligence(
       skills: parsedProfile.skills,
     },
     posts,
-    commentsGiven: parsedProfile.likedPeers,
-    reactionsGivenCount: parsedProfile.reactionsGivenCount,
+    commentsGiven: [],
+    reactionsGivenCount: 0,
     messages: [],
     connections: [],
     milestones: parsedProfile.milestones,
@@ -1115,17 +1092,152 @@ async function fetchViaSearchIntelligence(
       hasPosts: posts.length > 0,
       hasExactEngagement: posts.some((p) => p.reactions > 0),
       hasMessages: false,
-      hasCommentsGiven: parsedProfile.likedPeers.length > 0,
-      hasConnections: false,
+      hasCommentsGiven: false,
+      hasConnections: Boolean(parsedProfile.connectionsCount),
     },
   };
 }
+
+async function fetchPublicLinkedInProfileHtml(
+  handle: string,
+  kind: "person" | "company",
+  targetYear: number
+): Promise<{
+  profileHint?: { name: string; headline: string; avatarUrl?: string };
+  dataset?: LinkedInRawDataset;
+} | null> {
+  const segment = kind === "company" ? "company" : "in";
+  const profileUrl = `https://www.linkedin.com/${segment}/${encodeURIComponent(handle)}/`;
+  try {
+    const res = await fetch(profileUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+        Accept: "text/html,application/xhtml+xml",
+      },
+      redirect: "follow",
+      cache: "no-store",
+    });
+
+    if (!res.ok) return null;
+    if (res.url.includes("authwall") || res.url.includes("/login")) return null;
+
+    const html = await res.text();
+    const ogTitle = extractMetaTag(html, "og:title") || "";
+    const ogDesc = extractMetaTag(html, "og:description") || "";
+    const ogImage = extractMetaTag(html, "og:image");
+
+    const rawName = ogTitle.split(/\s+[-|]\s+/)[0]?.trim();
+    if (!rawName || /^linkedin$/i.test(rawName) || /sign in|join/i.test(rawName)) {
+      return null;
+    }
+
+    const headlineFromTitle = ogTitle.split(/\s+[-|]\s+/).slice(1, -1).join(" · ").trim();
+    const headline = headlineFromTitle || ogDesc.slice(0, 140) || "LinkedIn Professional";
+
+    const profileHint = {
+      name: rawName,
+      headline,
+      avatarUrl: ogImage && !ogImage.includes("static.licdn.com/sc/h/") ? ogImage : undefined,
+    };
+
+    const posts: LinkedInPostItem[] = [];
+    const jsonLdMatches = html.matchAll(
+      /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+    );
+    for (const m of jsonLdMatches) {
+      try {
+        const parsed = JSON.parse(m[1]) as Record<string, unknown>;
+        const graph = Array.isArray(parsed["@graph"])
+          ? (parsed["@graph"] as Record<string, unknown>[])
+          : [parsed];
+        for (const node of graph) {
+          const type = String(node["@type"] || "");
+          if (/Article|SocialMediaPosting/i.test(type)) {
+            const text = String(node.headline || node.articleBody || node.description || "").trim();
+            const rawDate =
+              (typeof node.datePublished === "string" && node.datePublished) ||
+              decodeActivityDate(typeof node.url === "string" ? node.url : undefined);
+            if (!rawDate || getIsoYear(rawDate) !== targetYear) continue;
+            if (text.length > 15) {
+              posts.push({
+                id: `ld-${posts.length + 1}`,
+                date: rawDate,
+                text,
+                format: "article",
+                reactions: 0,
+                comments: 0,
+                reposts: 0,
+                url: typeof node.url === "string" ? node.url : undefined,
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignore malformed script tag
+      }
+    }
+
+    if (posts.length > 0) {
+      return {
+        profileHint,
+        dataset: {
+          year: targetYear,
+          source: "url",
+          profile: { ...profileHint, handle },
+          posts,
+          commentsGiven: [],
+          reactionsGivenCount: 0,
+          messages: [],
+          connections: [],
+          milestones: [],
+          capabilities: {
+            hasPosts: true,
+            hasExactEngagement: false,
+            hasMessages: false,
+            hasCommentsGiven: false,
+            hasConnections: false,
+          },
+        },
+      };
+    }
+
+    return { profileHint };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persistent 7-day lookup cache backed by Next.js / Vercel Data Cache (zero external Redis cost).
+ */
+const runCachedLookup = unstable_cache(
+  async (
+    handle: string,
+    kind: "person" | "company",
+    targetYear: number
+  ): Promise<LinkedInRawDataset> => {
+    const dataset =
+      (await fetchViaApify(handle, kind, targetYear)) ||
+      (await fetchViaRapidApi(handle, kind, targetYear)) ||
+      (await fetchViaSearchIntelligence(handle, kind, targetYear));
+
+    if (!dataset) {
+      throw new Error("NOT_FOUND");
+    }
+    return dataset;
+  },
+  ["prismin-url-lookup-v7"],
+  { revalidate: 604800 }
+);
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       profileUrl?: string;
       year?: number;
+      forceRefresh?: boolean;
       userRapidApiKey?: string;
     };
     const rawInput = body?.profileUrl?.trim();
@@ -1142,47 +1254,39 @@ export async function POST(request: Request) {
     }
 
     const { handle, kind } = parseProfileInput(rawInput);
+    const cacheKey = `wrapped:url:v7:${targetYear}:${kind}:${handle}`;
 
-    // 1. Check 7-day URL cache (v6: fixed www. regex + public comment extraction + strict 2026 dates)
-    const cacheKey = `wrapped:url:v6:${targetYear}:${kind}:${handle}`;
-    const cached = await cacheGet(cacheKey);
-    if (cached) {
-      return NextResponse.json({ dataset: JSON.parse(cached), cached: true });
+    // 1. Check in-memory LRU cache first
+    if (!body.forceRefresh && !body.userRapidApiKey) {
+      const memHit = await cacheGet(cacheKey);
+      if (memHit) {
+        return NextResponse.json({ dataset: JSON.parse(memHit), cached: true });
+      }
     }
 
-    // 2. Rate-limit live lookups per IP
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    const clientIp = forwardedFor ? forwardedFor.split(",")[0].trim() : "local";
-    const rl = await checkRateLimit(`rl:lookup:${clientIp}`, 12, 600);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        {
-          needsPostsInput: true,
-          handle,
-          message:
-            "Lookup queue is busy right now. Paste your recent Activity below to generate your 10 Bento Cards immediately.",
-        },
-        { status: 200 }
-      );
-    }
-
-    // 3. Multi-Provider Waterfall: RapidAPI -> Apify -> Deep Search Intelligence (Tavily Extract + Serper 2026 + Serper Images) -> Public HTML
-    const [providerDataset, publicFetch] = await Promise.all([
-      (async () =>
-        (await fetchViaRapidApi(handle, kind, targetYear, body.userRapidApiKey?.trim())) ||
+    // 2. If user supplied BYOK RapidAPI key or forceRefresh, skip Next Data Cache
+    let providerDataset: LinkedInRawDataset | null = null;
+    if (body.userRapidApiKey?.trim()) {
+      providerDataset = await fetchViaRapidApi(handle, kind, targetYear, body.userRapidApiKey.trim());
+    } else if (body.forceRefresh) {
+      providerDataset =
         (await fetchViaApify(handle, kind, targetYear)) ||
-        (await fetchViaSearchIntelligence(handle, kind, targetYear)))(),
-      fetchPublicLinkedInProfileHtml(handle, kind, targetYear),
-    ]);
+        (await fetchViaRapidApi(handle, kind, targetYear)) ||
+        (await fetchViaSearchIntelligence(handle, kind, targetYear));
+    } else {
+      try {
+        providerDataset = await runCachedLookup(handle, kind, targetYear);
+      } catch {
+        providerDataset = null;
+      }
+    }
 
     if (providerDataset) {
-      if (!providerDataset.profile.avatarUrl && publicFetch?.profileHint?.avatarUrl) {
-        providerDataset.profile.avatarUrl = publicFetch.profileHint.avatarUrl;
-      }
       await cacheSet(cacheKey, JSON.stringify(providerDataset), 60 * 60 * 24 * 7);
       return NextResponse.json({ dataset: providerDataset, cached: false });
     }
 
+    const publicFetch = await fetchPublicLinkedInProfileHtml(handle, kind, targetYear);
     if (publicFetch?.dataset) {
       await cacheSet(cacheKey, JSON.stringify(publicFetch.dataset), 60 * 60 * 24 * 7);
       return NextResponse.json({ dataset: publicFetch.dataset, cached: false });
@@ -1196,8 +1300,8 @@ export async function POST(request: Request) {
         headline: kind === "company" ? "Company Page on LinkedIn" : `${targetYear} LinkedIn Creator`,
       },
       message: publicFetch?.profileHint
-        ? `Found ${publicFetch.profileHint.name}! Paste your ${targetYear} posts below to build all 10 Bento Cards.`
-        : `LinkedIn restricts external post feeds for @${handle} without signing in. Copy & paste your recent Activity posts once below to generate all 10 Bento Cards immediately.`,
+        ? `Found ${publicFetch.profileHint.name}! Paste your ${targetYear} posts below to build all 5 Bento Cards.`
+        : `LinkedIn restricts external post feeds for @${handle} without signing in. Copy & paste your recent Activity posts once below to generate all 5 Bento Cards immediately.`,
     });
   } catch {
     return NextResponse.json(

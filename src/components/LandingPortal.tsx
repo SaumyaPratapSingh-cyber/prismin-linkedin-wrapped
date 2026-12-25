@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   FileArchive,
   Laptop,
   Link2,
+  RefreshCw,
   Smartphone,
   Sparkles,
   X,
@@ -27,32 +28,36 @@ interface LandingPortalProps {
   onLaunchExperience: (exp: WrappedExperience) => void;
 }
 
+const CLIENT_CACHE_PREFIX = "prismin_lookup_v7:";
+const CLIENT_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+
 const FAQ_ITEMS = [
   {
     q: "Do I need to sign in or share my LinkedIn password?",
-    a: "Never. PrismIn does not require a LinkedIn login or OAuth password access. You simply paste your public LinkedIn profile or company URL to generate your 10-card Bento Wrapped.",
+    a: "Never. PrismIn does not require a LinkedIn login or password access. Simply paste your public LinkedIn profile or company URL to generate your 5-card Bento Wrapped.",
   },
   {
-    q: "What if a public profile has limited visibility without logging in?",
-    a: "Some LinkedIn accounts restrict external post previews to signed-in connections. Whenever LinkedIn limits automatic reading for a link, PrismIn lets you copy-paste your Activity text directly in one step so every card still builds cleanly in seconds.",
+    q: "How are the numbers calculated?",
+    a: "PrismIn reads your live public LinkedIn posts from the selected year along with verified reaction counts, comments, follower and connection totals, and dated career milestones — zero fabricated or guessed stats.",
   },
   {
     q: "What formats can I download besides images?",
-    a: "With one click you can download all 10 high-resolution (1080×1350) Bento PNG cards inside a single .ZIP archive, save any individual PNG card, export a 10-slide LinkedIn PDF Carousel, render an animated Motion Video Reel, generate an interactive HTML Time Capsule, or export an SVG README badge and Markdown Brag-Doc.",
+    a: "With one click you can download all 5 high-resolution (1080×1350) Bento PNG cards inside a single .ZIP archive, save any individual PNG card, export a LinkedIn PDF Carousel, render an animated Motion Video Reel, generate an interactive HTML Time Capsule, or export an SVG badge and Markdown Brag-Doc.",
   },
   {
     q: "Can I customize my portrait or 2027 goal before downloading?",
-    a: "Yes. Open Card 01 to upload a custom portrait photo, or type your sealed 2027 goal at the bottom of Card 10 — every PNG and .ZIP export updates automatically with your edits.",
+    a: "Yes. Open Card 01 to upload a custom portrait photo, or type your sealed 2027 goal inside Card 05 — every PNG and .ZIP export updates automatically with your edits.",
   },
   {
     q: "Is my data stored publicly anywhere?",
-    a: "No. Everything is processed strictly to render your Bento experience, and every .ZIP, PNG, PDF, Video Reel, and HTML Time Capsule exports directly inside your own browser.",
+    a: "No. Everything is processed solely to render your 5 Bento cards, cached privately on your own browser for repeat visits, and every .ZIP, PNG, PDF, Video Reel, and HTML Time Capsule exports client-side.",
   },
 ];
 
 export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
   const [profileUrl, setProfileUrl] = useState("");
   const [year, setYear] = useState<number>(2026);
+  const [forceRefresh, setForceRefresh] = useState(false);
   const [guideDevice, setGuideDevice] = useState<"desktop" | "mobile">("desktop");
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
@@ -71,10 +76,26 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
 
   const heroPalette = BENTO_SLIDE_PALETTES[heroPaletteIdx] ?? BENTO_SLIDE_PALETTES[0];
 
+  useEffect(() => {
+    if (!loadingMsg || loadingMsg.includes("cached")) return;
+    const stages = [
+      "Fetching LinkedIn profile...",
+      `Extracting ${year} posts & engagement...`,
+      "Analyzing writing voice & peak days...",
+      "Crafting your 5 Bento Cards...",
+    ];
+    let idx = 0;
+    const timer = window.setInterval(() => {
+      idx = Math.min(idx + 1, stages.length - 1);
+      setLoadingMsg((prev) => (prev ? stages[idx] : null));
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [loadingMsg, year]);
+
   const synthesizeAndLaunch = async (dataset: LinkedInRawDataset, theme: ThemeId = "cobalt") => {
     setErrorMsg(null);
     setInfoMsg(null);
-    setLoadingMsg("Building your 10 Bento Cards...");
+    setLoadingMsg("Building your 5 Bento Cards...");
     try {
       const analytics = computeWrappedAnalytics(dataset, year);
       let narrative = generateLocalNarrative(analytics);
@@ -114,12 +135,36 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
     }
     setErrorMsg(null);
     setInfoMsg(null);
+
+    const handleMatch = profileUrl.toLowerCase().match(/linkedin\.com\/(?:in|company)\/([a-z0-9-_%]+)/i);
+    const cacheSlug = (handleMatch?.[1] || profileUrl.trim().toLowerCase()).replace(/[^a-z0-9-_]/g, "");
+    const cacheKey = `${CLIENT_CACHE_PREFIX}${cacheSlug}:${year}`;
+
+    if (!forceRefresh && typeof window !== "undefined") {
+      try {
+        const cachedRaw = window.localStorage.getItem(cacheKey);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw) as {
+            savedAt: number;
+            dataset?: LinkedInRawDataset;
+          };
+          if (parsed?.dataset && Date.now() - parsed.savedAt < CLIENT_CACHE_TTL_MS) {
+            setLoadingMsg("Loaded saved 5 Bento Cards...");
+            await synthesizeAndLaunch(parsed.dataset, "cobalt");
+            return;
+          }
+        }
+      } catch {
+        // Ignore storage read issues
+      }
+    }
+
     setLoadingMsg("Fetching LinkedIn profile...");
     try {
       const res = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profileUrl, year }),
+        body: JSON.stringify({ profileUrl, year, forceRefresh }),
       });
       const data = (await res.json()) as {
         dataset?: LinkedInRawDataset;
@@ -131,6 +176,17 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
       };
 
       if (data.dataset) {
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(
+              cacheKey,
+              JSON.stringify({ savedAt: Date.now(), dataset: data.dataset })
+            );
+          } catch {
+            // Quota guard
+          }
+        }
+        setForceRefresh(false);
         await synthesizeAndLaunch(data.dataset, "cobalt");
         return;
       }
@@ -143,7 +199,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
         setPastedAvatar(data.profileHint?.avatarUrl);
         setInfoMsg(
           data.message ||
-            "LinkedIn restricts public post previews for this URL without logging in. Paste your recent LinkedIn Activity posts below once to build all 10 Bento Cards immediately."
+            "LinkedIn restricts public post previews for this URL without logging in. Paste your recent LinkedIn Activity posts below once to build all 5 Bento Cards immediately."
         );
         setPasteDrawerOpen(true);
         return;
@@ -159,7 +215,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
   const handlePastePostsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pastedPosts.trim()) {
-      setErrorMsg("Paste your LinkedIn Activity text or post snippets below to build all 10 cards.");
+      setErrorMsg("Paste your LinkedIn Activity text or post snippets below to build all 5 cards.");
       return;
     }
     const dataset = parsePastedActivityText({
@@ -210,7 +266,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
               Process
             </a>
             <a href="#bento-collection" className="hidden transition hover:text-slate-950 sm:inline">
-              10 Bento Cards
+              5 Bento Cards
             </a>
             <a href="#faq" className="hidden transition hover:text-slate-950 sm:inline">
               FAQ
@@ -227,13 +283,13 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
         </nav>
       </header>
 
-      {/* SECTION 1: HERO WITH CLAY-INSPIRED PORTRAIT CARD & COLOR-SHIFTING BENTO PREVIEW */}
+      {/* SECTION 1: HERO WITH PORTRAIT CARD & COLOR-SHIFTING 5-CARD BENTO PREVIEW */}
       <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-16 pt-10 sm:px-8 lg:grid-cols-12 lg:pb-24 lg:pt-14">
         {/* Left: Headline + Single Paste URL Bar */}
         <div className="lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-900/10 bg-white/90 px-3.5 py-1.5 font-mono text-[11px] font-bold tracking-wide text-slate-700 shadow-xs backdrop-blur-md">
             <Sparkles className="h-3.5 w-3.5 text-[#ff5c39]" />
-            NO SIGN-IN · PASTE URL → DOWNLOAD 10-CARD BENTO .ZIP
+            NO SIGN-IN · PASTE URL → DOWNLOAD 5-CARD BENTO .ZIP
           </div>
 
           <h1 className="mt-5 font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-slate-950 sm:text-6xl">
@@ -249,9 +305,9 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
           </h1>
 
           <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-            Drop any LinkedIn profile link to turn posts, portrait visuals, writing age, and career
-            wins into <strong>10 color-shifting glassmorphic Bento cards</strong> — downloadable in
-            one click as a <code>.ZIP</code> pack, crisp PNGs, PDF carousel, or video reel.
+            Drop any LinkedIn profile link to turn verified {year} posts, live reactions, connections,
+            writing voice, and career wins into <strong>5 rich visual Bento cards</strong> — ready in
+            one click as a <code>.ZIP</code> pack, crisp PNGs, PDF carousel, or motion reel.
           </p>
 
           {/* Clean Single-Row URL Command Bar */}
@@ -268,10 +324,13 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
               <button
                 type="submit"
                 disabled={Boolean(loadingMsg)}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111318] px-6 py-3.5 text-xs font-extrabold text-white transition hover:bg-[#ff5c39] disabled:opacity-60"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111318] px-6 py-3.5 text-xs font-extrabold text-white transition hover:bg-[#ff5c39] disabled:opacity-75"
               >
-                <span>{loadingMsg || "Unwrap 2026"}</span>
-                <ArrowRight className="h-4 w-4" />
+                {loadingMsg ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                ) : null}
+                <span>{loadingMsg || `Unwrap ${year}`}</span>
+                {!loadingMsg && <ArrowRight className="h-4 w-4" />}
               </button>
             </div>
           </form>
@@ -339,24 +398,32 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                     type="submit"
                     className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#ff5c39]"
                   >
-                    Generate 10 Bento Cards <ArrowRight className="h-3.5 w-3.5" />
+                    Generate 5 Bento Cards <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </motion.form>
             )}
           </AnimatePresence>
 
-          {/* Clean Sub-Row */}
+          {/* Clean Sub-Row + Live Refresh Toggle */}
           <div className="mt-4 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
             <button
               type="button"
               onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
               className="inline-flex items-center gap-1.5 font-bold text-slate-950 transition hover:text-[#ff5c39]"
             >
-              Explore Live 10-Card Sample →
+              Explore Live 5-Card Sample →
             </button>
             <span className="text-slate-300">•</span>
-            <span>Works for Personal Profiles &amp; Company Pages</span>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+              <input
+                type="checkbox"
+                checked={forceRefresh}
+                onChange={(e) => setForceRefresh(e.target.checked)}
+                className="h-3.5 w-3.5 rounded accent-[#ff5c39]"
+              />
+              Fresh live scan
+            </label>
             <select
               aria-label="Year"
               value={year}
@@ -369,12 +436,12 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
           </div>
         </div>
 
-        {/* Right: Clay-Inspired Portrait Card + Color-Shifting Glassmorphic Preview */}
+        {/* Right: Portrait Card + Color-Shifting 5-Card Glassmorphic Bento Preview */}
         <div className="lg:col-span-6">
-          <div className="relative mx-auto max-w-[470px]">
-            {/* Peeking Back Glass Bento Card */}
+          <div className="relative mx-auto max-w-[480px]">
+            {/* Peeking Back Patterned Bento Card */}
             <div
-              className="absolute -right-4 top-6 h-[350px] w-full rotate-3 rounded-[30px] border transition-colors duration-500"
+              className="pattern-diagonal-weave absolute -right-4 top-6 h-[390px] w-full rotate-3 rounded-[30px] border transition-colors duration-500"
               style={{
                 backgroundColor: heroPalette.accentSoft,
                 borderColor: heroPalette.borderHex,
@@ -383,8 +450,14 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
 
             {/* Foreground Glassmorphic Bento Preview */}
             <div
-              className="bento-shadow relative z-10 overflow-hidden rounded-[30px] border bg-white/90 p-6 backdrop-blur-xl transition-colors duration-500"
-              style={{ borderColor: heroPalette.borderHex }}
+              className={`bento-shadow relative z-10 overflow-hidden rounded-[30px] border p-6 backdrop-blur-xl transition-colors duration-500 ${
+                heroPalette.isDark ? "pattern-dark-constellation" : "pattern-diagonal-weave"
+              }`}
+              style={{
+                backgroundColor: heroPalette.cardBg,
+                borderColor: heroPalette.borderHex,
+                color: heroPalette.textPrimary,
+              }}
             >
               <div className="flex items-center justify-between">
                 <span
@@ -397,12 +470,15 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                   />
                   {heroPalette.code} · {heroPalette.title}
                 </span>
-                <span className="font-mono text-[11px] font-semibold text-slate-400">
-                  LIVE BENTO PREVIEW
+                <span
+                  className="font-mono text-[10px] font-bold tracking-wider"
+                  style={{ color: heroPalette.textMuted }}
+                >
+                  SAMPLE PREVIEW
                 </span>
               </div>
 
-              {/* Clay-Inspired Portrait Header */}
+              {/* Portrait Header */}
               <div className="mt-5 flex items-center gap-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -415,61 +491,80 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                     className="inline-block rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase"
                     style={{ backgroundColor: heroPalette.accentHex, color: heroPalette.accentText }}
                   >
-                    Design Architect
+                    System Builder · 3.1K Orbit
                   </span>
-                  <h3 className="mt-1 font-display text-2xl font-extrabold text-slate-950">
+                  <h3 className="mt-1 font-display text-2xl font-extrabold">
                     Sienna Brooks
                   </h3>
-                  <p className="truncate text-xs text-slate-500">
+                  <p className="truncate text-xs" style={{ color: heroPalette.textMuted }}>
                     Staff Design Systems Lead · UI Architecture &amp; Motion
                   </p>
                 </div>
               </div>
 
-              {/* Visual Artwork + Stats Bento Strip */}
+              {/* Visual Infographic Sparkbars + Artwork Strip */}
               <div className="mt-5 grid grid-cols-12 gap-3">
                 <div
                   className="col-span-7 flex flex-col justify-between rounded-2xl p-4 backdrop-blur-md transition-colors duration-500"
                   style={{ backgroundColor: heroPalette.tileBg }}
                 >
-                  <div className="font-mono text-[10px] font-bold uppercase" style={{ color: heroPalette.accentHex }}>
-                    2026 Highlights
+                  <div className="flex items-center justify-between">
+                    <div className="font-mono text-[10px] font-bold uppercase" style={{ color: heroPalette.accentHex }}>
+                      {year} Infographic
+                    </div>
+                    <span className="font-mono text-[10px] font-bold opacity-75">Tue Peak</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <div>
-                      <div className="font-display text-2xl font-extrabold text-slate-950">2.4×</div>
-                      <div className="text-[10px] text-slate-500">Breakout peak</div>
+                      <div className="font-display text-2xl font-extrabold">2.4×</div>
+                      <div className="text-[10px]" style={{ color: heroPalette.textMuted }}>Breakout peak</div>
                     </div>
                     <div>
-                      <div className="font-display text-2xl font-extrabold text-slate-950">2,890</div>
-                      <div className="text-[10px] text-slate-500">Reactions</div>
+                      <div className="font-display text-2xl font-extrabold">2,890</div>
+                      <div className="text-[10px]" style={{ color: heroPalette.textMuted }}>Reactions</div>
                     </div>
+                  </div>
+                  {/* Mini Sparkbar Chart */}
+                  <div className="mt-3 flex h-6 items-end gap-1">
+                    {[35, 62, 48, 92, 54, 78, 100, 68].map((h, i) => (
+                      <span
+                        key={i}
+                        className="flex-1 rounded-t-sm transition-all duration-300"
+                        style={{
+                          height: `${h}%`,
+                          backgroundColor: i === 6 ? heroPalette.accentHex : `${heroPalette.accentHex}55`,
+                        }}
+                      />
+                    ))}
                   </div>
                 </div>
 
-                <div className="col-span-5 overflow-hidden rounded-2xl border border-slate-100">
+                <div className="col-span-5 overflow-hidden rounded-2xl border border-slate-200/60">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={heroArtSrc}
-                    alt="3D Bento Visual"
-                    className="h-28 w-full object-cover"
+                    alt="Bento Card Artwork"
+                    className="h-full min-h-[126px] w-full object-cover"
                   />
                 </div>
               </div>
 
-              {/* Interactive 10-Card Color Transition Switcher */}
-              <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-4">
-                <span className="font-mono text-[10px] font-bold uppercase text-slate-500">
-                  10 Shifting Colors:
+              {/* Interactive 5-Card Color Transition Switcher */}
+              <div
+                className="mt-5 flex items-center justify-between gap-2 border-t pt-4"
+                style={{ borderColor: heroPalette.borderHex }}
+              >
+                <span className="font-mono text-[10px] font-bold uppercase" style={{ color: heroPalette.textMuted }}>
+                  5 Shifting Bento Themes:
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   {BENTO_SLIDE_PALETTES.map((pal, idx) => (
                     <button
                       key={pal.code}
                       type="button"
                       title={pal.title}
                       onClick={() => setHeroPaletteIdx(idx)}
-                      className={`h-3.5 w-3.5 rounded-full transition-transform ${
+                      className={`h-4 w-4 rounded-full transition-transform ${
                         heroPaletteIdx === idx ? "scale-125 ring-2 ring-slate-900/25" : "opacity-65 hover:opacity-100"
                       }`}
                       style={{ backgroundColor: pal.accentHex }}
@@ -531,7 +626,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                 : [
                     { n: "01", title: "Open the LinkedIn mobile app", sub: "Tap your profile avatar in the top-left corner and choose View Profile." },
                     { n: "02", title: "Tap the three-dot icon (...)", sub: "Tap Send profile via message or Share via → Copy link." },
-                    { n: "03", title: "Paste directly into PrismIn", sub: "Tap Unwrap 2026 to generate and download your 10-card .ZIP." },
+                    { n: "03", title: "Paste directly into PrismIn", sub: "Tap Unwrap 2026 to generate and download your 5-card .ZIP." },
                   ]
               ).map((step) => (
                 <div
@@ -628,7 +723,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
               color: "#059669",
               bg: "#ecfdf5",
               title: ".ZIP Pack, PNGs & Reels",
-              body: "Export all 10 high-resolution PNG cards in one .ZIP bundle, or grab a single PNG, 10-slide PDF Carousel, Video Reel, Animated SVG, or HTML Capsule.",
+              body: "Export all 5 high-resolution PNG cards in one .ZIP bundle, or grab a single PNG, multi-slide PDF Carousel, Video Reel, Animated SVG, or HTML Capsule.",
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -661,15 +756,15 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
         </div>
       </section>
 
-      {/* SECTION 4: 10-CARD BENTO SHOWCASE */}
+      {/* SECTION 4: 5-CARD BENTO SHOWCASE */}
       <section id="bento-collection" className="mx-auto max-w-7xl px-4 py-14 sm:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#ff5c39]">
-              Complete 2026 History
+              Complete {year} Story Arc
             </span>
             <h2 className="mt-1 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
-              All 10 Color-Shifting Bento Cards
+              All 5 Color-Shifting Bento Cards
             </h2>
           </div>
           <button
@@ -677,15 +772,17 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
             onClick={() => synthesizeAndLaunch(DEMO_PERSONAS[0].dataset, "cobalt")}
             className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#ff5c39]"
           >
-            Preview All 10 Live →
+            Preview All 5 Live →
           </button>
         </div>
 
-        <div className="mt-8 grid grid-cols-2 gap-3.5 sm:grid-cols-5">
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {BENTO_SLIDE_PALETTES.map((pal) => (
             <div
               key={pal.code}
-              className="flex flex-col justify-between rounded-2xl border p-4 backdrop-blur-md transition hover:-translate-y-1"
+              className={`flex flex-col justify-between rounded-3xl border p-5 backdrop-blur-md transition hover:-translate-y-1 ${
+                pal.isDark ? "pattern-dark-constellation" : "pattern-diagonal-weave"
+              }`}
               style={{
                 backgroundColor: pal.isDark ? pal.cardBg : pal.tileBg,
                 borderColor: pal.borderHex,
@@ -697,13 +794,13 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                   {pal.code}
                 </span>
                 <span
-                  className="h-2.5 w-2.5 rounded-full"
+                  className="h-3 w-3 rounded-full ring-2 ring-white/40"
                   style={{ backgroundColor: pal.accentHex }}
                 />
               </div>
-              <div className="mt-4">
-                <div className="font-display text-sm font-extrabold leading-snug">{pal.title}</div>
-                <div className="mt-1 text-[11px] opacity-75">{pal.subtitle}</div>
+              <div className="mt-6">
+                <div className="font-display text-base font-extrabold leading-snug">{pal.title}</div>
+                <div className="mt-1.5 text-xs leading-relaxed opacity-80">{pal.subtitle}</div>
               </div>
             </div>
           ))}
@@ -763,7 +860,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
               Ready for Your 2026 Recap
             </div>
             <h2 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
-              Generate your 10-card Bento Wrapped &amp; export in seconds.
+              Generate your 5-card Bento Wrapped &amp; export in seconds.
             </h2>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -799,7 +896,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
           <div className="flex flex-wrap items-center gap-5 font-semibold">
             <a href="#how-to-get-yours" className="hover:text-slate-950">How to Get Yours</a>
             <a href="#process" className="hover:text-slate-950">Process</a>
-            <a href="#bento-collection" className="hover:text-slate-950">10 Cards</a>
+            <a href="#bento-collection" className="hover:text-slate-950">5 Cards</a>
             <a href="#faq" className="hover:text-slate-950">FAQ</a>
           </div>
           <div>Zero LinkedIn login · 100% browser-rendered .ZIP &amp; .PNG exports</div>
