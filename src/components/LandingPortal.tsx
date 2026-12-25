@@ -234,8 +234,6 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
     await synthesizeAndLaunch(dataset, "cobalt");
   };
 
-  const heroArtSrc = heroPalette.artImageSrc || "/images/art-identity-3d.jpg";
-
   return (
     <div className="bg-studio-prism min-h-screen text-slate-950">
       {/* Sticky Glass Studio Navbar */}
@@ -463,7 +461,10 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                       color: heroPalette.isDark ? heroPalette.accentHex : heroPalette.textPrimary,
                     }}
                   >
-                    <span>{heroPalette.heroEmoji}</span>
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: heroPalette.accentHex }}
+                    />
                     <span>
                       {heroPalette.code} · {heroPalette.title}
                     </span>
@@ -504,7 +505,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                         className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[8px] font-bold uppercase text-white"
                         style={{ background: heroPalette.borderGradient }}
                       >
-                        ✨ Design Architect · Sample
+                        Design Architect · Sample
                       </span>
                       <h3 className="mt-1 truncate font-display text-lg font-extrabold leading-tight">
                         Sienna Brooks
@@ -637,9 +638,9 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                   {/* Synchronized KPI Row (7x1) */}
                   <div className="col-span-7 row-span-1 grid grid-cols-3 gap-2">
                     {[
-                      { k: "📝 Posts", v: "12" },
-                      { k: "🚀 Peak", v: "2.4×" },
-                      { k: "❤️ Reactions", v: "2.8k" },
+                      { k: "Posts", v: "12" },
+                      { k: "Peak", v: "2.4×" },
+                      { k: "Reactions", v: "2.8k" },
                     ].map((m) => (
                       <div
                         key={m.k}
@@ -691,7 +692,7 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                           className="h-2 w-2 rounded-full"
                           style={{ backgroundColor: pal.accentHex }}
                         />
-                        <span>{pal.heroEmoji}</span>
+                        <span>0{idx + 1}</span>
                       </button>
                     ))}
                   </div>
@@ -928,7 +929,10 @@ export function LandingPortal({ onLaunchExperience }: LandingPortalProps) {
                         color: pal.isDark ? pal.accentHex : pal.textPrimary,
                       }}
                     >
-                      <span>{pal.heroEmoji}</span>
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: pal.accentHex }}
+                      />
                       <span>{pal.code}</span>
                     </span>
                     <span className="font-mono text-[9px] font-bold opacity-60">16:9</span>

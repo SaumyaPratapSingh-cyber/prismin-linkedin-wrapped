@@ -5,16 +5,35 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
+  BarChart3,
+  Cake,
+  Calendar,
   Camera,
   Check,
+  Clock,
+  Compass,
   Copy,
   Download,
   ExternalLink,
   FileArchive,
+  FileText,
+  Flame,
+  Heart,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
+  MapPin,
+  MessageSquare,
+  PieChart,
   Play,
+  Repeat2,
+  Share2,
   Sparkles,
+  Tag,
+  TrendingUp,
+  UserCheck,
+  Users,
   X,
 } from "lucide-react";
 import type { RankedPostSummary, WrappedExperience } from "@/types/wrapped";
@@ -74,6 +93,14 @@ function formatShortDate(iso?: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
 }
 
+/** Unicode-safe truncation preventing broken surrogate pairs (``) on emojis */
+function safeTruncate(input: string, maxChars: number): string {
+  const clean = input.replace(/\s+/g, " ").trim();
+  const chars = Array.from(clean);
+  if (chars.length <= maxChars) return clean;
+  return `${chars.slice(0, maxChars).join("").trim()}...`;
+}
+
 export function BentoExperience({
   experience,
   onUpdateGoal,
@@ -85,14 +112,16 @@ export function BentoExperience({
   const [viewMode, setViewMode] = useState<"cinema" | "grid">("cinema");
   const [slideIdx, setSlideIdx] = useState(0);
 
-  // Interactive widget states inside Bento Cards
+  // Interactive Bento states
   const [voiceView, setVoiceView] = useState<"radar" | "sliders">("radar");
-  const [showArchetypeMove, setShowArchetypeMove] = useState(false);
   const [activeKpiIdx, setActiveKpiIdx] = useState(0);
-  const [activeVelocityBarIdx, setActiveVelocityBarIdx] = useState(0);
+  const [activeVelocityBarIdx, setActiveVelocityBarIdx] = useState(() => {
+    const peakIdx = analytics.breakout.bars.findIndex((b) => b.isPeak);
+    return peakIdx >= 0 ? peakIdx : 0;
+  });
   const [activeWordIdx, setActiveWordIdx] = useState(0);
   const [activeTopicIdx, setActiveTopicIdx] = useState(0);
-  const [craftTab, setCraftTab] = useState<"hashtags" | "entities" | "emojis">("hashtags");
+  const [craftTab, setCraftTab] = useState<"hashtags" | "entities" | "symbols">("hashtags");
   const [activeDayIdx, setActiveDayIdx] = useState(() => {
     const idx = analytics.chronotype.byDay.findIndex(
       (d) => d.day === analytics.chronotype.luckyDay
@@ -104,13 +133,9 @@ export function BentoExperience({
     const firstActive = analytics.monthlyReel.findIndex((m) => m.postCount > 0);
     return firstActive >= 0 ? firstActive : 0;
   });
-  const [orbitRightTab, setOrbitRightTab] = useState<"hooks" | "comments" | "media">("hooks");
-  const [selectedClusterId, setSelectedClusterId] = useState(
-    narrative.contentBrainClusters[0]?.id ?? ""
-  );
-  const [letterOpen, setLetterOpen] = useState(false);
+  const [passportBack, setPassportBack] = useState(false);
 
-  // Lightbox / Post Inspector & Exports
+  // Lightbox & Post Inspector
   const [inspectedPost, setInspectedPost] = useState<RankedPostSummary | null>(null);
   const [inspectedMediaSrc, setInspectedMediaSrc] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
@@ -190,59 +215,67 @@ export function BentoExperience({
 
   const maxDayPosts = Math.max(1, ...analytics.chronotype.byDay.map((d) => d.posts));
   const maxHourPosts = Math.max(1, ...(analytics.chronotype.byHour ?? [1]));
-  const selectedCluster =
-    narrative.contentBrainClusters.find((c) => c.id === selectedClusterId) ??
-    narrative.contentBrainClusters[0];
+  const maxMonthReactions = Math.max(
+    1,
+    ...analytics.monthlyReel.map((m) => m.reactionCount)
+  );
+  const featuredPost = analytics.hallOfFame[0];
   const featuredMediaUrl =
-    proxyLicdnImage(analytics.hallOfFame[0]?.imageUrl) ||
-    proxyLicdnImage(analytics.galleryImages?.[0]);
+    proxyLicdnImage(featuredPost?.imageUrl) || proxyLicdnImage(analytics.galleryImages?.[0]);
   const hasRealReactions = analytics.totals.reactionsReceived > 0;
+  const mediaPosts = analytics.allPostsSorted
+    .filter((p) => Boolean(proxyLicdnImage(p.imageUrl)))
+    .slice(0, 3);
   const extractedTopComments = analytics.allPostsSorted
     .flatMap((p) => p.topComments ?? [])
     .slice(0, 3);
 
+  const avgReactionsPerPost = Math.round(
+    analytics.totals.reactionsReceived / Math.max(1, analytics.totals.posts)
+  );
+
   const kpiItems = [
     {
-      emoji: "📝",
+      icon: FileText,
       k: `${analytics.year} Posts`,
       v: analytics.totals.posts.toLocaleString(),
+      sub: `${analytics.chronotype.activeWeeks} active wks`,
       accent: "#ff5c39",
-      note: `Across ${analytics.chronotype.activeWeeks} active weeks in ${analytics.year}`,
     },
     {
-      emoji: "❤️",
+      icon: Heart,
       k: "Reactions",
       v: analytics.totals.reactionsReceived.toLocaleString(),
+      sub: `Avg ${avgReactionsPerPost} / post`,
       accent: "#f43f5e",
-      note: `Avg ${Math.round(analytics.totals.reactionsReceived / Math.max(1, analytics.totals.posts))} reactions per post`,
     },
     {
-      emoji: "💬",
+      icon: MessageSquare,
       k: "Comments",
       v: analytics.totals.commentsReceived.toLocaleString(),
+      sub: "Direct replies sparked",
       accent: "#2563eb",
-      note: `Community discussions sparking across posts`,
     },
     {
-      emoji: "🔁",
+      icon: Repeat2,
       k: "Reposts",
       v: analytics.totals.repostsReceived.toLocaleString(),
+      sub: "Organic reshares",
       accent: "#059669",
-      note: `Direct reshares & organic amplification`,
     },
     {
-      emoji: "👥",
+      icon: Users,
       k: "Followers",
       v: formatCompactCount(analytics.profile.followersCount),
+      sub: "Audience reach",
       accent: "#d97706",
-      note: `Audience subscribing to @${analytics.profile.handle}`,
     },
     {
-      emoji: "🤝",
+      icon: UserCheck,
       k: "Connections",
       v: formatCompactCount(analytics.profile.connectionsCount),
+      sub: "1st-degree peers",
       accent: "#7c3aed",
-      note: `Direct 1st-degree LinkedIn network orbit`,
     },
   ];
 
@@ -253,35 +286,52 @@ export function BentoExperience({
   const selectedWord = wordCandidates[activeWordIdx] ?? analytics.nlp.signatureWord;
   const selectedVelocityBar = analytics.breakout.bars[activeVelocityBarIdx];
   const selectedVelocityPost =
-    analytics.allPostsSorted.find((p) => p.id === selectedVelocityBar?.id) ||
-    analytics.hallOfFame[0];
-  const selectedDayObj = analytics.chronotype.byDay[activeDayIdx] ?? analytics.chronotype.byDay[0];
-  const selectedMonthObj = analytics.monthlyReel[activeMonthIdx] ?? analytics.monthlyReel[0];
-  const selectedTopicObj = analytics.nlp.topicMetrics[activeTopicIdx] ?? analytics.nlp.topicMetrics[0];
+    analytics.allPostsSorted.find((p) => p.id === selectedVelocityBar?.id) || featuredPost;
+  const selectedDayObj =
+    analytics.chronotype.byDay[activeDayIdx] ?? analytics.chronotype.byDay[0];
+  const selectedTopicObj =
+    analytics.nlp.topicMetrics[activeTopicIdx] ?? analytics.nlp.topicMetrics[0];
+
+  // Clean data-authentic recap caption for Card 05 composer
+  const shareRecapText = [
+    `Wrapping up ${analytics.year} on LinkedIn:`,
+    `• ${analytics.totals.posts} posts shared across ${analytics.chronotype.activeWeeks} weeks`,
+    hasRealReactions
+      ? `• ${analytics.totals.reactionsReceived.toLocaleString()} reactions & ${analytics.totals.commentsReceived.toLocaleString()} comments`
+      : null,
+    analytics.profile.followersCount
+      ? `• Connected with ${formatCompactCount(analytics.profile.followersCount)} followers & ${formatCompactCount(analytics.profile.connectionsCount)} peers`
+      : null,
+    `• Peak rhythm: ${analytics.chronotype.luckyDay} at ${analytics.chronotype.peakHourLabel}`,
+    sealedGoal2027.trim() ? `• ${analytics.year + 1} Focus: ${sealedGoal2027.trim()}` : null,
+    `Generated with PrismIn`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const renderCardBody = (idx: number) => {
     const pal = BENTO_SLIDE_PALETTES[idx] ?? BENTO_SLIDE_PALETTES[0];
     const cellCls = pal.isDark ? "bento-cell-dark" : "bento-cell-light";
 
     return (
-      /* Multi-stop Prismatic Bezel Wrapper */
+      /* Multi-stop Prismatic Bezel Frame */
       <div
         className="w-full rounded-[32px] p-[2.5px] transition-all duration-500"
         style={{
           background: pal.borderGradient,
-          boxShadow: `0 28px 72px -18px ${pal.glowColor}, 0 8px 24px -6px rgba(15, 23, 42, 0.14)`,
+          boxShadow: `0 28px 72px -18px ${pal.glowColor}, 0 8px 24px -6px rgba(15, 23, 42, 0.12)`,
         }}
       >
         <div
-          className="film-grain-surface flex flex-col justify-between overflow-hidden rounded-[29.5px] p-4 backdrop-blur-xl transition-colors duration-500 sm:p-5 lg:aspect-[16/9]"
+          className="film-grain-surface flex flex-col gap-3.5 overflow-hidden rounded-[29.5px] p-4 backdrop-blur-xl transition-colors duration-500 sm:p-5"
           style={{
             backgroundColor: pal.cardBg,
             color: pal.textPrimary,
           }}
         >
-          {/* Compact Swiss Slide Header */}
-          <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          {/* Crisp Editorial Card Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-bold tracking-wider"
                 style={{
@@ -290,7 +340,10 @@ export function BentoExperience({
                   color: pal.isDark ? pal.accentHex : pal.textPrimary,
                 }}
               >
-                <span>{pal.heroEmoji}</span>
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: pal.accentHex }}
+                />
                 <span>
                   {pal.code} · {pal.title}
                 </span>
@@ -305,14 +358,14 @@ export function BentoExperience({
 
             <div className="flex items-center gap-2">
               <span
-                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold"
+                className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wide"
                 style={{
                   borderColor: pal.borderHex,
                   color: pal.accentHex,
                   backgroundColor: pal.isDark ? "rgba(255,255,255,0.06)" : "#ffffff",
                 }}
               >
-                16:9 STUDIO
+                {pal.tagLabel}
               </span>
               <span
                 className="font-mono text-[11px] font-bold"
@@ -324,15 +377,13 @@ export function BentoExperience({
           </div>
 
           {/* ================================================================
-              LOCKED 12 x 6 SYNCHRONIZED MATRIX BODY (UNIFORM 12px-14px GUTTERS)
+              CARD 01 / 05: TIGHT DENSE IDENTITY, RADAR & KPI STRIP (ZERO DEAD AIR)
               ================================================================ */}
-
-          {/* CARD 01 / 05: IDENTITY, INTERACTIVE RADAR & 6 SYNCED METRICS */}
           {idx === 0 && (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-12 lg:grid-rows-6">
-              {/* Cell A (5x4): Identity Anchor */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+              {/* Identity Panel (5 cols) — compact stacked flow with zero empty hole */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 lg:row-span-4 ${cellCls}`}
+                className={`flex flex-col justify-between gap-3 rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
                 <div className="flex items-start gap-3.5">
@@ -365,14 +416,13 @@ export function BentoExperience({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowArchetypeMove((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white shadow-xs transition hover:scale-105"
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white shadow-xs"
                         style={{ background: pal.borderGradient }}
                       >
-                        {narrative.archetype.badgeEmoji} {narrative.archetype.title}
-                      </button>
+                        <Sparkles className="h-2.5 w-2.5" />
+                        {narrative.archetype.title}
+                      </span>
                       <span
                         className="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase"
                         style={{ borderColor: pal.borderHex, color: pal.textMuted }}
@@ -380,62 +430,75 @@ export function BentoExperience({
                         {narrative.archetype.rarity}
                       </span>
                     </div>
-                    <h3 className="mt-1.5 truncate font-display text-2xl font-extrabold leading-tight">
+                    <h3 className="mt-1.5 font-display text-2xl font-extrabold leading-tight text-slate-950">
                       {analytics.profile.name}
                     </h3>
                     <p
-                      className="mt-0.5 line-clamp-2 text-xs leading-snug"
+                      className="mt-1 line-clamp-3 text-xs leading-relaxed"
                       style={{ color: pal.textMuted }}
                     >
                       {analytics.profile.headline}
                     </p>
                     {analytics.profile.location && (
                       <p
-                        className="mt-1 font-mono text-[10px] font-bold"
+                        className="mt-1.5 inline-flex items-center gap-1 font-mono text-[10px] font-bold"
                         style={{ color: pal.accentHex }}
                       >
-                        📍 {analytics.profile.location}
+                        <MapPin className="h-3 w-3" />
+                        {analytics.profile.location}
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div
-                  className="mt-2 rounded-2xl border bg-white/85 px-3 py-2 text-[11px] leading-snug"
-                  style={{ borderColor: pal.borderHex }}
-                >
-                  <span
-                    className="font-mono text-[9px] font-bold uppercase"
-                    style={{ color: pal.accentHex }}
+                {/* Verified Skills + Signature Move (fills lower space meaningfully!) */}
+                <div className="space-y-2 border-t border-slate-900/10 pt-3">
+                  {analytics.profile.skills && analytics.profile.skills.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {analytics.profile.skills.slice(0, 5).map((sk) => (
+                        <span
+                          key={sk}
+                          className="rounded-lg border bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700"
+                          style={{ borderColor: pal.borderHex }}
+                        >
+                          {sk}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div
+                    className="rounded-xl border bg-white px-3 py-2 text-[11px] leading-snug text-slate-800"
+                    style={{ borderColor: pal.borderHex }}
                   >
-                    {showArchetypeMove ? "Signature Move" : "2026 Identity Note"}
-                    {" · "}
-                  </span>
-                  <span className="font-medium text-slate-800">
-                    {showArchetypeMove
-                      ? narrative.archetype.signatureMove
-                      : narrative.archetype.careerArcHeadline}
-                  </span>
+                    <span
+                      className="font-mono text-[9px] font-bold uppercase"
+                      style={{ color: pal.accentHex }}
+                    >
+                      Signature Signature ·{" "}
+                    </span>
+                    <span className="font-medium">{narrative.archetype.signatureMove}</span>
+                  </div>
                 </div>
               </div>
 
-              {/* Cell B (4x4): Interactive Voice Radar / Style Sliders Toggle */}
+              {/* Creator DNA Radar / Style Panel (4 cols) */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-3.5 sm:col-span-6 lg:col-span-4 lg:row-span-4 ${cellCls}`}
+                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-4 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="font-mono text-[10px] font-bold uppercase"
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                     style={{ color: pal.accentHex }}
                   >
-                    🎯 Creator DNA Radar
+                    <Compass className="h-3.5 w-3.5" />
+                    Creator DNA Radar
                   </span>
                   <div className="inline-flex rounded-full bg-slate-900/5 p-0.5 text-[9px] font-bold">
                     <button
                       type="button"
                       onClick={() => setVoiceView("radar")}
-                      className={`rounded-full px-2 py-0.5 transition ${
+                      className={`rounded-full px-2.5 py-0.5 transition ${
                         voiceView === "radar" ? "bg-slate-950 text-white" : "text-slate-600"
                       }`}
                     >
@@ -444,11 +507,11 @@ export function BentoExperience({
                     <button
                       type="button"
                       onClick={() => setVoiceView("sliders")}
-                      className={`rounded-full px-2 py-0.5 transition ${
+                      className={`rounded-full px-2.5 py-0.5 transition ${
                         voiceView === "sliders" ? "bg-slate-950 text-white" : "text-slate-600"
                       }`}
                     >
-                      Style
+                      Voice Mix
                     </button>
                   </div>
                 </div>
@@ -463,21 +526,18 @@ export function BentoExperience({
                   <div className="my-auto space-y-3 py-2">
                     {[
                       {
-                        e: "⚡",
                         l: "Quick read",
                         lp: analytics.sliders.quickReadPct,
                         r: "Deep dive",
                         rp: analytics.sliders.deepDivePct,
                       },
                       {
-                        e: "🎨",
                         l: "Text-first",
                         lp: analytics.sliders.wordyPct,
                         r: "Visual",
                         rp: analytics.sliders.visualPct,
                       },
                       {
-                        e: "🧠",
                         l: "Domain depth",
                         lp: analytics.sliders.jargonPct,
                         r: "Plain",
@@ -485,9 +545,9 @@ export function BentoExperience({
                       },
                     ].map((s, si) => (
                       <div key={s.l} className="space-y-1">
-                        <div className="flex justify-between text-[10px] font-bold text-slate-600">
+                        <div className="flex justify-between text-[11px] font-bold text-slate-600">
                           <span>
-                            {s.e} {s.l} {s.lp}%
+                            {s.l} {s.lp}%
                           </span>
                           <span>
                             {s.r} {s.rp}%
@@ -509,78 +569,71 @@ export function BentoExperience({
                 )}
               </div>
 
-              {/* Cell C (3x4): Clickable Visual Highlight + Extracted Emoji DNA */}
+              {/* Right Feature Media Panel (3 cols) — UNCROPPED object-contain + full readable context! */}
               <div
-                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-3.5 sm:col-span-12 lg:col-span-3 lg:row-span-4 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2.5 rounded-[22px] border p-3.5 sm:col-span-12 lg:col-span-3 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
+                <div className="flex items-center justify-between">
+                  <span
+                    className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase"
+                    style={{ color: pal.accentHex }}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    {featuredMediaUrl ? "Top Post Visual" : "Visual Highlight"}
+                  </span>
+                  {featuredPost && (
+                    <span className="font-mono text-[10px] font-bold text-slate-500">
+                      {featuredPost.reactions} reactions
+                    </span>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() =>
-                    featuredMediaUrl && analytics.hallOfFame[0]
-                      ? setInspectedPost(analytics.hallOfFame[0])
+                    featuredPost
+                      ? setInspectedPost(featuredPost)
                       : setInspectedMediaSrc(featuredMediaUrl || pal.artImageSrc)
                   }
-                  className="group relative min-h-[140px] flex-1 overflow-hidden rounded-2xl border text-left"
-                  style={{ borderColor: pal.borderHex }}
+                  className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-100/90 p-1.5 text-left transition hover:ring-2"
+                  style={{
+                    borderColor: pal.borderHex,
+                    ["--tw-ring-color" as string]: pal.accentHex,
+                  }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={featuredMediaUrl || pal.artImageSrc}
-                    alt="Highlight Visual"
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    alt="Highlight post visual"
+                    className="h-full w-full rounded-xl object-contain transition duration-300 group-hover:scale-[1.03]"
                   />
-                  <div className="absolute inset-x-2 bottom-2 flex items-center justify-between rounded-xl bg-white/90 px-2.5 py-1.5 backdrop-blur-md">
-                    <span
-                      className="truncate font-mono text-[9px] font-bold uppercase"
-                      style={{ color: pal.accentHex }}
-                    >
-                      {featuredMediaUrl ? "📸 Top Post Photo" : "✨ Visual Identity"}
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-800">↗</span>
-                  </div>
                 </button>
 
-                <div
-                  className="shrink-0 rounded-xl border p-2.5"
-                  style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
-                >
-                  <div
-                    className="font-mono text-[9px] font-bold uppercase"
-                    style={{ color: pal.accentHex }}
+                {featuredPost ? (
+                  <button
+                    type="button"
+                    onClick={() => setInspectedPost(featuredPost)}
+                    className="rounded-xl border bg-slate-50 px-3 py-2 text-left transition hover:bg-slate-100"
+                    style={{ borderColor: pal.borderHex }}
                   >
-                    {analytics.nlp.topEmojis.length > 0
-                      ? "🎭 Voice Emojis"
-                      : "🎭 Archetype Seal"}
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {analytics.nlp.topEmojis.length > 0 ? (
-                      analytics.nlp.topEmojis.slice(0, 4).map((em) => (
-                        <span
-                          key={em.text}
-                          className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold shadow-2xs"
-                        >
-                          <span>{em.text}</span>
-                          <span className="font-mono text-[9px] text-slate-500">
-                            {em.count}×
-                          </span>
-                        </span>
-                      ))
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold shadow-2xs">
-                        <span>{narrative.archetype.badgeEmoji}</span>
-                        <span className="truncate text-[10px] text-slate-700">
-                          {narrative.archetype.rarity}
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                </div>
+                    <p className="line-clamp-2 text-[11px] font-semibold leading-snug text-slate-900">
+                      {safeTruncate(featuredPost.headline, 95)}
+                    </p>
+                    <span
+                      className="mt-1 inline-block font-mono text-[9px] font-bold uppercase"
+                      style={{ color: pal.accentHex }}
+                    >
+                      Click to read full post →
+                    </span>
+                  </button>
+                ) : null}
               </div>
 
-              {/* Cell D (12x2): 6 Synchronized Clickable KPI Bento Tiles */}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:col-span-12 lg:row-span-2 lg:grid-cols-6">
+              {/* Tight Compact KPI Row (6 uniform cards with zero blank middle gaps) */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:col-span-12 lg:grid-cols-6">
                 {kpiItems.map((st, ki) => {
+                  const Icon = st.icon;
                   const active = activeKpiIdx === ki;
                   return (
                     <button
@@ -588,32 +641,34 @@ export function BentoExperience({
                       type="button"
                       onClick={() => setActiveKpiIdx(ki)}
                       onMouseEnter={() => setActiveKpiIdx(ki)}
-                      className={`flex flex-col justify-between rounded-[18px] border p-3 text-left transition ${cellCls} ${
+                      className={`flex flex-col justify-between gap-2 rounded-[18px] border p-3 text-left transition ${cellCls} ${
                         active ? "ring-2" : "hover:-translate-y-0.5"
                       }`}
                       style={{
                         backgroundColor: active ? "#ffffff" : pal.tileMutedBg,
-                        borderColor: active ? st.accent : `${st.accent}35`,
-                        ["--tw-ring-color" as string]: `${st.accent}40`,
+                        borderColor: active ? st.accent : `${st.accent}32`,
+                        ["--tw-ring-color" as string]: `${st.accent}38`,
                       }}
                     >
                       <div className="flex w-full items-center justify-between">
-                        <span className="text-base leading-none">{st.emoji}</span>
                         <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: st.accent }}
-                        />
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-lg"
+                          style={{ backgroundColor: `${st.accent}18`, color: st.accent }}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="font-mono text-[9px] font-semibold text-slate-500">
+                          {st.sub}
+                        </span>
                       </div>
-                      <div>
-                        <div
-                          className="font-display text-2xl font-extrabold leading-tight"
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span
+                          className="font-display text-2xl font-extrabold leading-none"
                           style={{ color: st.accent }}
                         >
                           {st.v}
-                        </div>
-                        <div className="text-[10px] font-bold text-slate-600">
-                          {st.k}
-                        </div>
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-700">{st.k}</span>
                       </div>
                     </button>
                   );
@@ -622,21 +677,24 @@ export function BentoExperience({
             </div>
           )}
 
-          {/* CARD 02 / 05: BREAKOUT VELOCITY & CLICKABLE PODIUM */}
+          {/* ================================================================
+              CARD 02 / 05: VELOCITY CURVE & FULL-READABLE PODIUM (NO BLANK VOIDS)
+              ================================================================ */}
           {idx === 1 && (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-12 lg:grid-rows-6">
-              {/* Cell A (8x3): Interactive Curve & Bar Chart */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+              {/* Interactive Curve Chart (8 cols) */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-7 lg:col-span-8 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2.5 rounded-[22px] border p-4 sm:col-span-7 lg:col-span-8 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div
-                      className="font-mono text-[10px] font-bold uppercase"
+                      className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                       style={{ color: pal.accentHex }}
                     >
-                      📈 Interactive Breakout Trajectory
+                      <TrendingUp className="h-3.5 w-3.5" />
+                      Breakout Velocity
                     </div>
                     <div className="mt-0.5 font-display text-2xl font-extrabold leading-tight">
                       {hasRealReactions ? (
@@ -646,7 +704,7 @@ export function BentoExperience({
                             className="text-xs font-semibold"
                             style={{ color: pal.textMuted }}
                           >
-                            vs {analytics.breakout.typicalMedianReactions} median ♥
+                            vs {analytics.breakout.typicalMedianReactions} median reactions
                           </span>
                         </>
                       ) : (
@@ -656,25 +714,6 @@ export function BentoExperience({
                       )}
                     </div>
                   </div>
-
-                  {selectedVelocityBar && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        selectedVelocityPost && setInspectedPost(selectedVelocityPost)
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[10px] font-bold transition hover:bg-slate-900/5"
-                      style={{ borderColor: pal.borderHex, backgroundColor: pal.tileMutedBg }}
-                    >
-                      <span style={{ color: pal.accentHex }}>
-                        {selectedVelocityBar.label}:
-                      </span>
-                      <span>
-                        {selectedVelocityBar.reactions}♥ · {formatShortDate(selectedVelocityBar.date)}
-                      </span>
-                      <span className="opacity-60">Read ↗</span>
-                    </button>
-                  )}
                 </div>
 
                 <BreakoutVelocityChart
@@ -685,76 +724,115 @@ export function BentoExperience({
                   activeBarIdx={activeVelocityBarIdx}
                   onSelectBar={setActiveVelocityBarIdx}
                 />
+
+                {/* Full Active Post Context Bar inside chart cell */}
+                {selectedVelocityPost && (
+                  <button
+                    type="button"
+                    onClick={() => setInspectedPost(selectedVelocityPost)}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-slate-50 px-3 py-2 text-left transition hover:bg-blue-50/70"
+                    style={{ borderColor: pal.borderHex }}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className="font-mono text-[10px] font-bold uppercase"
+                        style={{ color: pal.accentHex }}
+                      >
+                        {formatShortDate(selectedVelocityPost.date)} ·{" "}
+                        {selectedVelocityPost.reactions} reactions ·{" "}
+                        {selectedVelocityPost.comments} comments
+                      </span>
+                      <p className="truncate text-xs font-semibold text-slate-900">
+                        {safeTruncate(selectedVelocityPost.headline, 95)}
+                      </p>
+                    </div>
+                    <span
+                      className="shrink-0 font-mono text-[10px] font-bold uppercase"
+                      style={{ color: pal.accentHex }}
+                    >
+                      Open Post →
+                    </span>
+                  </button>
+                )}
               </div>
 
-              {/* Cell B (4x3): Featured Visual & Breakout Reason Spotlight */}
+              {/* #1 Standout Uncropped Visual & Why It Popped (4 cols) */}
               <div
-                className={`flex flex-col justify-between gap-2.5 rounded-[22px] border p-3.5 sm:col-span-5 lg:col-span-4 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2.5 rounded-[22px] border p-4 sm:col-span-5 lg:col-span-4 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
+                <div className="flex items-center justify-between">
+                  <span
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
+                    style={{ color: pal.accentHex }}
+                  >
+                    <Award className="h-3.5 w-3.5" />
+                    Peak Post Frame
+                  </span>
+                  {featuredPost && (
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 shadow-2xs">
+                      {featuredPost.reactions} reactions
+                    </span>
+                  )}
+                </div>
+
                 <button
                   type="button"
                   onClick={() =>
-                    analytics.hallOfFame[0]
-                      ? setInspectedPost(analytics.hallOfFame[0])
+                    featuredPost
+                      ? setInspectedPost(featuredPost)
                       : setInspectedMediaSrc(featuredMediaUrl || pal.artImageSrc)
                   }
-                  className="group relative min-h-[110px] flex-1 overflow-hidden rounded-2xl border text-left"
-                  style={{ borderColor: pal.borderHex }}
+                  className="group relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-2xl border bg-white p-1.5 transition hover:ring-2"
+                  style={{
+                    borderColor: pal.borderHex,
+                    ["--tw-ring-color" as string]: pal.accentHex,
+                  }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={featuredMediaUrl || pal.artImageSrc}
                     alt="Standout Post Media"
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    className="h-full w-full rounded-xl object-contain transition duration-300 group-hover:scale-[1.03]"
                   />
-                  <span
-                    className="absolute left-2.5 top-2.5 rounded-full px-2.5 py-0.5 font-mono text-[9px] font-bold text-white shadow"
-                    style={{ background: pal.borderGradient }}
-                  >
-                    🏆 #1 STANDOUT
-                  </span>
                 </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-white/90 px-3 py-2 text-[11px]">
-                  <span className="truncate font-bold text-slate-900">
-                    {analytics.breakout.whyItPopped[0] ||
-                      `${analytics.totals.reactionsReceived} real reactions in ${analytics.year}`}
-                  </span>
-                  {analytics.hallOfFame[0] && (
-                    <button
-                      type="button"
-                      onClick={() => setInspectedPost(analytics.hallOfFame[0])}
-                      className="shrink-0 font-mono text-[10px] font-bold underline"
-                      style={{ color: pal.accentHex }}
-                    >
-                      Inspect
-                    </button>
-                  )}
+                <div className="space-y-1.5">
+                  {(analytics.breakout.whyItPopped.length > 0
+                    ? analytics.breakout.whyItPopped
+                    : [`${analytics.totals.reactionsReceived} verified reactions in ${analytics.year}`]
+                  )
+                    .slice(0, 2)
+                    .map((reason, ri) => (
+                      <div
+                        key={ri}
+                        className="rounded-xl border bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-800"
+                        style={{ borderColor: pal.borderHex }}
+                      >
+                        {reason}
+                      </div>
+                    ))}
                 </div>
               </div>
 
-              {/* Cells C1, C2, C3 (4x3 each = 12 cols bottom): Podium Cards */}
+              {/* Bottom 3 Podium Cards — Crisp, readable, uncropped thumbnails & zero empty box gap */}
               {Array.from({ length: 3 }).map((_, i) => {
                 const p = analytics.hallOfFame[i];
-                const medals = ["🥇", "🥈", "🥉"];
+                const rankLabels = ["Rank #1", "Rank #2", "Rank #3"];
                 const rankColors = ["#f59e0b", "#2563eb", "#7c3aed"];
                 if (!p) {
                   return (
                     <div
                       key={i}
-                      className={`flex items-center justify-center rounded-[22px] border p-4 text-xs text-slate-400 sm:col-span-4 lg:row-span-3 ${cellCls}`}
+                      className={`flex items-center justify-center rounded-[22px] border p-5 text-xs text-slate-400 sm:col-span-4 ${cellCls}`}
                       style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
                     >
-                      More {analytics.year} posts unlock #{i + 1} podium slot
+                      Additional posts populate slot #{i + 1}
                     </div>
                   );
                 }
                 const postImg = proxyLicdnImage(p.imageUrl);
-                const maxPodiumReactions = Math.max(
-                  1,
-                  analytics.hallOfFame[0]?.reactions ?? 1
-                );
+                const maxPodiumReactions = Math.max(1, featuredPost?.reactions ?? 1);
                 const ratioPct = hasRealReactions
                   ? Math.max(14, Math.round((p.reactions / maxPodiumReactions) * 100))
                   : 60;
@@ -763,53 +841,53 @@ export function BentoExperience({
                   <div
                     key={p.id}
                     onClick={() => setInspectedPost(p)}
-                    className={`group flex cursor-pointer flex-col justify-between rounded-[22px] border p-3.5 transition hover:-translate-y-0.5 sm:col-span-4 lg:row-span-3 ${cellCls}`}
+                    className={`group flex cursor-pointer flex-col justify-between gap-2.5 rounded-[22px] border p-4 transition hover:-translate-y-0.5 sm:col-span-4 ${cellCls}`}
                     style={{
                       backgroundColor: i === 0 ? "#ffffff" : pal.tileMutedBg,
                       borderColor: `${rankColors[i]}48`,
                     }}
                   >
-                    <div>
+                    <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-1 font-mono text-[10px] font-bold">
                         <span style={{ color: rankColors[i] }}>
-                          {medals[i]} #{i + 1} · {formatShortDate(p.date)}
+                          {rankLabels[i]} · {formatShortDate(p.date)}
                         </span>
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px]"
+                          className="rounded-full px-2.5 py-0.5 text-[10px]"
                           style={{
-                            backgroundColor: `${rankColors[i]}18`,
+                            backgroundColor: `${rankColors[i]}16`,
                             color: rankColors[i],
                           }}
                         >
-                          {p.reactions}♥
+                          {p.reactions} reactions
                         </span>
                       </div>
 
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/10">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900/10">
                         <div
                           className="h-full rounded-full"
                           style={{ width: `${ratioPct}%`, backgroundColor: rankColors[i] }}
                         />
                       </div>
 
-                      <div className="mt-2.5 flex items-start gap-2.5">
+                      <div className="flex items-start gap-3">
                         {postImg && (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img
                             src={postImg}
                             alt={`Post #${i + 1}`}
-                            className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 object-cover"
+                            className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
                           />
                         )}
-                        <p className="line-clamp-3 text-xs font-semibold leading-snug text-slate-900">
-                          {p.headline}
+                        <p className="line-clamp-4 text-xs font-medium leading-relaxed text-slate-800">
+                          {safeTruncate(p.headline || p.excerpt, 155)}
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between border-t border-slate-900/5 pt-2 font-mono text-[10px] text-slate-600">
+                    <div className="flex items-center justify-between border-t border-slate-900/5 pt-2 font-mono text-[10px] text-slate-600">
                       <span>
-                        💬 {p.comments} · 🔁 {p.reposts}
+                        {p.comments} comments · {p.reposts} reposts
                       </span>
                       {p.url ? (
                         <a
@@ -823,7 +901,7 @@ export function BentoExperience({
                           Open <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : (
-                        <span style={{ color: rankColors[i] }}>Inspect ↗</span>
+                        <span style={{ color: rankColors[i] }}>Inspect →</span>
                       )}
                     </div>
                   </div>
@@ -832,21 +910,23 @@ export function BentoExperience({
             </div>
           )}
 
-          {/* CARD 03 / 05: WRITING CRAFT, INTERACTIVE STARBURST & TOPIC BRAIN */}
+          {/* ================================================================
+              CARD 03 / 05: WRITING CRAFT, STARBURST & TOPICS (CLEAN LUCIDE ICONS)
+              ================================================================ */}
           {idx === 2 && (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-12 lg:grid-rows-6">
-              {/* Top Row: 4 Synced 3x3 Cells */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
               <button
                 type="button"
                 onClick={() => soundEngine.playChime("unlock")}
-                className={`flex flex-col items-center justify-between rounded-[22px] border p-3.5 text-center transition hover:-translate-y-0.5 sm:col-span-6 lg:col-span-3 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col items-center justify-between gap-2 rounded-[22px] border p-4 text-center transition hover:-translate-y-0.5 sm:col-span-6 lg:col-span-3 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
                 <span
-                  className="font-mono text-[10px] font-bold uppercase"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                   style={{ color: pal.accentHex }}
                 >
-                  🎂 Craft Maturity
+                  <Cake className="h-3.5 w-3.5" />
+                  Craft Maturity
                 </span>
                 <BirthdayCakeIllustration
                   age={narrative.writingAge.age}
@@ -858,14 +938,15 @@ export function BentoExperience({
               </button>
 
               <div
-                className={`flex flex-col items-center justify-between rounded-[22px] border p-3.5 text-center sm:col-span-6 lg:col-span-3 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col items-center justify-between gap-2 rounded-[22px] border p-4 text-center sm:col-span-6 lg:col-span-3 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
                 <span
-                  className="font-mono text-[10px] font-bold uppercase"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                   style={{ color: pal.accentHex }}
                 >
-                  ⏱️ Output Volume
+                  <Clock className="h-3.5 w-3.5" />
+                  Output Volume
                 </span>
                 <StopwatchDialIllustration
                   minutes={analytics.readingFootprint.readingMinutes}
@@ -878,14 +959,15 @@ export function BentoExperience({
               </div>
 
               <div
-                className={`flex flex-col items-center justify-between rounded-[22px] border p-3.5 text-center sm:col-span-6 lg:col-span-3 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col items-center justify-between gap-2 rounded-[22px] border p-4 text-center sm:col-span-6 lg:col-span-3 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
                 <span
-                  className="font-mono text-[10px] font-bold uppercase"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                   style={{ color: pal.accentHex }}
                 >
-                  💥 Signature Word Explorer
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Signature Word
                 </span>
                 <ComicStarburstIllustration
                   word={selectedWord.text}
@@ -911,34 +993,35 @@ export function BentoExperience({
               </div>
 
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-3.5 sm:col-span-6 lg:col-span-3 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-4 sm:col-span-6 lg:col-span-3 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
                 <div
-                  className="font-mono text-[10px] font-bold uppercase"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                   style={{ color: pal.accentHex }}
                 >
-                  🔥 Editorial Voice Roast
+                  <Flame className="h-3.5 w-3.5" />
+                  Editorial Voice Roast
                 </div>
-                <blockquote className="my-auto text-xs font-semibold leading-relaxed text-slate-900">
+                <blockquote className="text-xs font-semibold leading-relaxed text-slate-900">
                   “{narrative.writingAge.roast}”
                 </blockquote>
-                <div className="rounded-xl bg-white/85 px-2.5 py-1.5 text-[10px] font-bold text-slate-700">
+                <div className="rounded-xl bg-white/90 px-2.5 py-1.5 text-[10px] font-bold text-slate-700">
                   Quirk: {narrative.writingAge.signatureQuirk}
                 </div>
               </div>
 
-              {/* Bottom Row: 7 + 5 Synchronized Topic & Matrix Cells */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-7 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-4 sm:col-span-6 lg:col-span-7 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="font-mono text-[10px] font-bold uppercase"
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                     style={{ color: pal.accentHex }}
                   >
-                    📊 Interactive Topic Infographic (Click any bar)
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    Topic Distribution Infographic
                   </span>
                   {selectedTopicObj && (
                     <span className="font-mono text-[10px] font-bold text-slate-600">
@@ -958,18 +1041,19 @@ export function BentoExperience({
               </div>
 
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="font-mono text-[10px] font-bold uppercase"
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                     style={{ color: pal.accentHex }}
                   >
-                    🏷️ Vocabulary &amp; Tags
+                    <Tag className="h-3.5 w-3.5" />
+                    Vocabulary &amp; Tags
                   </span>
                   <div className="inline-flex rounded-full bg-white p-0.5 text-[9px] font-bold shadow-2xs">
-                    {(["hashtags", "entities", "emojis"] as const).map((t) => (
+                    {(["hashtags", "entities", "symbols"] as const).map((t) => (
                       <button
                         key={t}
                         type="button"
@@ -984,22 +1068,26 @@ export function BentoExperience({
                   </div>
                 </div>
 
-                <div className="my-auto flex flex-wrap gap-1.5 py-2">
+                <div className="flex flex-wrap gap-1.5 py-1">
                   {craftTab === "hashtags" &&
-                    (analytics.nlp.topHashtags.length > 0
-                      ? analytics.nlp.topHashtags.slice(0, 8).map((h) => (
-                          <button
-                            key={h.text}
-                            type="button"
-                            onClick={() => copyString(h.text)}
-                            className="inline-flex items-center gap-1 rounded-xl border bg-white px-2.5 py-1 font-mono text-[10px] font-bold shadow-2xs transition hover:scale-105"
-                            style={{ borderColor: pal.borderHex, color: pal.accentHex }}
-                          >
-                            <span>{h.text}</span>
-                            <span className="text-slate-400">{h.count}×</span>
-                          </button>
-                        ))
-                      : <span className="text-xs text-slate-500">Clean prose posts without hashtag clutter.</span>)}
+                    (analytics.nlp.topHashtags.length > 0 ? (
+                      analytics.nlp.topHashtags.slice(0, 8).map((h) => (
+                        <button
+                          key={h.text}
+                          type="button"
+                          onClick={() => copyString(h.text)}
+                          className="inline-flex items-center gap-1 rounded-xl border bg-white px-2.5 py-1 font-mono text-[10px] font-bold shadow-2xs transition hover:scale-105"
+                          style={{ borderColor: pal.borderHex, color: pal.accentHex }}
+                        >
+                          <span>{h.text}</span>
+                          <span className="text-slate-400">{h.count}×</span>
+                        </button>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        Clean editorial prose without excessive hashtags.
+                      </span>
+                    ))}
 
                   {craftTab === "entities" &&
                     analytics.nlp.topEntities.slice(0, 8).map((en) => (
@@ -1015,50 +1103,57 @@ export function BentoExperience({
                       </button>
                     ))}
 
-                  {craftTab === "emojis" &&
-                    (analytics.nlp.topEmojis.length > 0
-                      ? analytics.nlp.topEmojis.slice(0, 8).map((em) => (
-                          <button
-                            key={em.text}
-                            type="button"
-                            onClick={() => copyString(em.text)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border bg-white px-2.5 py-1 text-sm shadow-2xs transition hover:scale-105"
-                            style={{ borderColor: pal.borderHex }}
-                          >
-                            <span>{em.text}</span>
-                            <span className="font-mono text-[10px] font-bold text-slate-500">
-                              {em.count}×
-                            </span>
-                          </button>
-                        ))
-                      : <span className="text-xs text-slate-500">Minimalist text cadence — few inline emojis used.</span>)}
+                  {craftTab === "symbols" &&
+                    (analytics.nlp.topEmojis.length > 0 ? (
+                      analytics.nlp.topEmojis.slice(0, 8).map((em) => (
+                        <button
+                          key={em.text}
+                          type="button"
+                          onClick={() => copyString(em.text)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border bg-white px-2.5 py-1 text-sm shadow-2xs transition hover:scale-105"
+                          style={{ borderColor: pal.borderHex }}
+                        >
+                          <span>{em.text}</span>
+                          <span className="font-mono text-[10px] font-bold text-slate-500">
+                            {em.count}×
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        Zero recurring emojis detected inside posts.
+                      </span>
+                    ))}
                 </div>
 
                 <div className="font-mono text-[9px] text-slate-500">
-                  {copiedText ? `✓ Copied "${copiedText}"` : "Click any pill to copy"}
+                  {copiedText ? `Copied "${copiedText}"` : "Click any pill to copy"}
                 </div>
               </div>
             </div>
           )}
 
-          {/* CARD 04 / 05: CADENCE, FORMAT DONUT & CLICKABLE 12-MONTH HEATMAP */}
+          {/* ================================================================
+              CARD 04 / 05: CADENCE, FORMAT ROI & VISUAL 12-MONTH STORY CHRONICLE
+              ================================================================ */}
           {idx === 3 && (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-12 lg:grid-rows-6">
-              {/* Cell A (5x3): Interactive 7-Day Weekday Bars */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+              {/* Weekly Rhythm Bars (5 cols) */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div
-                      className="font-mono text-[10px] font-bold uppercase"
+                      className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                       style={{ color: pal.accentHex }}
                     >
-                      📅 Interactive Weekly Rhythm (Click bars)
+                      <Calendar className="h-3.5 w-3.5" />
+                      Weekly Posting Cadence
                     </div>
                     <div className="mt-0.5 font-display text-xl font-extrabold">
-                      🔥 {analytics.chronotype.luckyDay} @ {analytics.chronotype.peakHourLabel}
+                      {analytics.chronotype.luckyDay} @ {analytics.chronotype.peakHourLabel}
                     </div>
                   </div>
                   <span
@@ -1069,7 +1164,7 @@ export function BentoExperience({
                   </span>
                 </div>
 
-                <div className="mt-2 flex h-24 items-end gap-2">
+                <div className="flex h-24 items-end gap-2">
                   {analytics.chronotype.byDay.map((d, di) => {
                     const isPeak = d.day === analytics.chronotype.luckyDay;
                     const isSel = activeDayIdx === di;
@@ -1093,7 +1188,7 @@ export function BentoExperience({
                                 : 5
                             }px`,
                             background:
-                              isSel || isPeak ? pal.borderGradient : "rgba(5, 150, 105, 0.25)",
+                              isSel || isPeak ? pal.borderGradient : "rgba(5, 150, 105, 0.24)",
                             outline: isSel ? `2px solid ${pal.accentHex}` : "none",
                           }}
                         />
@@ -1113,19 +1208,20 @@ export function BentoExperience({
                 )}
               </div>
 
-              {/* Cell B (4x3): Interactive Format ROI Donut */}
+              {/* Format ROI Donut (4 cols) */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-4 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-4 sm:col-span-6 lg:col-span-4 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
                 <div
-                  className="font-mono text-[10px] font-bold uppercase"
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                   style={{ color: pal.accentHex }}
                 >
-                  🎨 Interactive Format ROI (Click slices)
+                  <PieChart className="h-3.5 w-3.5" />
+                  Format ROI Breakdown
                 </div>
 
-                <div className="my-auto flex items-center gap-3 py-1">
+                <div className="flex items-center gap-3">
                   <InteractiveFormatDonut
                     total={analytics.totals.posts}
                     segments={analytics.formatMix.slice(0, 4)}
@@ -1174,48 +1270,47 @@ export function BentoExperience({
                 </div>
 
                 {analytics.formatMix[activeDonutIdx] && (
-                  <div className="rounded-xl bg-white/85 px-2.5 py-1 text-center font-mono text-[10px] font-bold text-slate-700">
+                  <div className="rounded-xl bg-white/90 px-2.5 py-1 text-center font-mono text-[10px] font-bold text-slate-700">
                     {analytics.formatMix[activeDonutIdx].label}: avg{" "}
-                    {analytics.formatMix[activeDonutIdx].avgEngagement} engagements/post
+                    {analytics.formatMix[activeDonutIdx].avgEngagement} engagement/post
                   </div>
                 )}
               </div>
 
-              {/* Cell C (3x3): Consistency Streak & 24-Hour Clock Pulse */}
+              {/* 24-Hour Clock & Streaks (3 cols) */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-12 lg:col-span-3 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col justify-between gap-2 rounded-[22px] border p-4 sm:col-span-12 lg:col-span-3 ${cellCls}`}
                 style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
               >
-                <div>
+                <div
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
+                  style={{ color: pal.accentHex }}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  24H Publishing Clock
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
                   <div
-                    className="font-mono text-[10px] font-bold uppercase"
-                    style={{ color: pal.accentHex }}
+                    className="rounded-xl p-2 text-center"
+                    style={{ backgroundColor: pal.tileMutedBg }}
                   >
-                    ⏰ 24H Publishing Clock
+                    <div className="font-display text-xl font-extrabold text-emerald-700">
+                      {analytics.chronotype.activeWeeks}
+                    </div>
+                    <div className="text-[9px] font-bold text-slate-500">Active Wks</div>
                   </div>
-                  <div className="mt-1 grid grid-cols-2 gap-2">
-                    <div
-                      className="rounded-xl p-2 text-center"
-                      style={{ backgroundColor: pal.tileMutedBg }}
-                    >
-                      <div className="font-display text-xl font-extrabold text-emerald-700">
-                        {analytics.chronotype.activeWeeks}
-                      </div>
-                      <div className="text-[9px] font-bold text-slate-500">Active Wks</div>
+                  <div
+                    className="rounded-xl p-2 text-center"
+                    style={{ backgroundColor: pal.tileMutedBg }}
+                  >
+                    <div className="font-display text-xl font-extrabold text-cyan-700">
+                      {analytics.chronotype.longestStreakWeeks}w
                     </div>
-                    <div
-                      className="rounded-xl p-2 text-center"
-                      style={{ backgroundColor: pal.tileMutedBg }}
-                    >
-                      <div className="font-display text-xl font-extrabold text-cyan-700">
-                        {analytics.chronotype.longestStreakWeeks}w
-                      </div>
-                      <div className="text-[9px] font-bold text-slate-500">Best Streak</div>
-                    </div>
+                    <div className="text-[9px] font-bold text-slate-500">Best Streak</div>
                   </div>
                 </div>
 
-                {/* 24-hour Sparkline */}
                 <div>
                   <div className="mb-1 flex justify-between font-mono text-[9px] font-bold text-slate-500">
                     <span>0h</span>
@@ -1243,57 +1338,89 @@ export function BentoExperience({
                 </div>
               </div>
 
-              {/* Cell D (12x3): Clickable 12-Month Activity Heatmap Matrix */}
+              {/* 12-Month Visual Post Chronicle (Every Active Month Shows Real Post Headline + Intensity) */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-3.5 sm:col-span-12 lg:row-span-3 ${cellCls}`}
+                className={`flex flex-col gap-2.5 rounded-[22px] border p-4 sm:col-span-12 ${cellCls}`}
                 style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
-                    className="font-mono text-[10px] font-bold uppercase"
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase"
                     style={{ color: pal.accentHex }}
                   >
-                    🗓️ {analytics.year} 12-Month Heatmap (Click any month)
+                    <Layers className="h-3.5 w-3.5" />
+                    {analytics.year} Monthly Post Chronicle (Click any active month to read)
                   </span>
-                  {selectedMonthObj && (
-                    <span className="truncate rounded-full bg-white px-3 py-0.5 font-mono text-[10px] font-bold text-slate-800 shadow-2xs">
-                      {selectedMonthObj.emoji} {selectedMonthObj.monthShort}:{" "}
-                      {selectedMonthObj.postCount} posts · {selectedMonthObj.reactionCount}♥{" "}
-                      {selectedMonthObj.topSnippet
-                        ? `— “${selectedMonthObj.topSnippet.slice(0, 48)}...”`
-                        : ""}
-                    </span>
-                  )}
+                  <span className="font-mono text-[10px] font-semibold text-slate-500">
+                    Intensity color shows reaction momentum per month
+                  </span>
                 </div>
 
-                <div className="mt-2 grid flex-1 grid-cols-4 gap-2 sm:grid-cols-6">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
                   {analytics.monthlyReel.map((m, mi) => {
+                    const monthPosts = analytics.allPostsSorted.filter(
+                      (p) => new Date(p.date).getMonth() === m.monthIndex
+                    );
+                    const monthTopPost = monthPosts[0];
                     const active = m.postCount > 0 || Boolean(m.badge);
                     const isSel = activeMonthIdx === mi;
+                    const heatRatio = m.reactionCount / maxMonthReactions;
+                    const barPct = m.postCount > 0 ? Math.max(18, Math.round(heatRatio * 100)) : 0;
+
                     return (
                       <button
                         key={m.monthShort}
                         type="button"
-                        onClick={() => setActiveMonthIdx(mi)}
-                        className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
-                          isSel ? "ring-2" : "hover:-translate-y-0.5"
-                        }`}
+                        onClick={() => {
+                          setActiveMonthIdx(mi);
+                          if (monthTopPost) setInspectedPost(monthTopPost);
+                        }}
+                        className={`flex flex-col justify-between gap-1.5 rounded-2xl border p-3 text-left transition ${
+                          active ? "hover:-translate-y-0.5 hover:shadow-md" : "opacity-60"
+                        } ${isSel ? "ring-2" : ""}`}
                         style={{
-                          backgroundColor: active ? "#ffffff" : "rgba(255,255,255,0.45)",
+                          backgroundColor: active
+                            ? heatRatio >= 0.65
+                              ? "#ecfdf5"
+                              : "#ffffff"
+                            : "rgba(255,255,255,0.45)",
                           borderColor: active ? pal.accentHex : pal.borderHex,
                           borderStyle: active ? "solid" : "dashed",
-                          opacity: active ? 1 : 0.65,
                           ["--tw-ring-color" as string]: `${pal.accentHex}55`,
                         }}
                       >
-                        <div className="flex items-center justify-between font-mono text-[10px] font-bold">
-                          <span style={{ color: pal.accentHex }}>{m.monthShort}</span>
-                          <span>{m.emoji}</span>
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span
+                            className="font-mono text-[11px] font-extrabold"
+                            style={{ color: active ? pal.accentHex : "#64748b" }}
+                          >
+                            {m.monthShort}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold text-slate-600">
+                            {m.postCount > 0
+                              ? `${m.postCount}p · ${m.reactionCount}♥`
+                              : m.badge || "—"}
+                          </span>
                         </div>
-                        <div className="font-mono text-[11px] font-extrabold text-slate-900">
-                          {m.postCount > 0
-                            ? `${m.postCount}p · ${m.reactionCount}♥`
-                            : m.badge || "Quiet"}
+
+                        {monthTopPost ? (
+                          <p className="line-clamp-2 text-[11px] font-semibold leading-snug text-slate-800">
+                            {safeTruncate(monthTopPost.headline || monthTopPost.excerpt, 52)}
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-slate-400">
+                            {m.badge ? "Career milestone" : "Off-feed"}
+                          </p>
+                        )}
+
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900/10">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${barPct}%`,
+                              background: pal.borderGradient,
+                            }}
+                          />
                         </div>
                       </button>
                     );
@@ -1303,330 +1430,296 @@ export function BentoExperience({
             </div>
           )}
 
-          {/* CARD 05 / 05: ORBIT, INSIGHTS HUB & 2027 CAPSULE (DARK LUXURY 16:9) */}
+          {/* ================================================================
+              CARD 05 / 05: COLLECTIBLE 2026 CREATOR PASSPORT, MEDIA REEL & LINKEDIN RECAP POST
+              ================================================================ */}
           {idx === 4 && (
-            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-12 lg:grid-rows-6">
-              {/* Cell A (5x3): Network Orbit & Real Milestones */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+              {/* LEFT (5 cols): Interactive Holographic 2026 Creator Passport */}
               <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 lg:row-span-3 ${cellCls}`}
-                style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
+                className={`relative flex flex-col justify-between gap-3.5 overflow-hidden rounded-[22px] border p-5 sm:col-span-6 lg:col-span-5 ${cellCls}`}
+                style={{
+                  background:
+                    "linear-gradient(145deg, rgba(30,27,54,0.96) 0%, rgba(16,18,32,0.98) 100%)",
+                  borderColor: "rgba(251, 191, 36, 0.35)",
+                }}
               >
-                <div className="flex items-center gap-3.5">
-                  <OrbitDualRingInfographic
-                    followersCount={analytics.profile.followersCount ?? 0}
-                    connectionsCount={analytics.profile.connectionsCount ?? 0}
-                    postsCount={analytics.totals.posts}
-                    accentHex={pal.accentHex}
-                    secondaryHex={pal.secondaryHex}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className="font-mono text-[10px] font-bold uppercase"
-                      style={{ color: pal.accentHex }}
-                    >
-                      🪐 {analytics.year} Network Orbit
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-                      <span className="font-display text-2xl font-extrabold text-white">
-                        {formatCompactCount(analytics.profile.followersCount)}{" "}
-                        <span className="text-xs font-medium text-slate-300">followers</span>
-                      </span>
-                      <span className="font-mono text-xs text-amber-200">
-                        🤝 {formatCompactCount(analytics.profile.connectionsCount)} conn
-                      </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {(analytics.profile.skills ?? []).slice(0, 4).map((sk) => (
-                        <span
-                          key={sk}
-                          className="rounded-lg border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-bold text-amber-200"
-                        >
-                          {sk}
-                        </span>
-                      ))}
-                    </div>
+                {/* Top Credential Strip */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_10px_#fbbf24]" />
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-amber-300">
+                      {analytics.year} Creator Passport
+                    </span>
                   </div>
-                </div>
-
-                {analytics.networkOrbit.careerArcBeats.length > 0 ? (
-                  <div className="mt-2 space-y-1">
-                    {analytics.networkOrbit.careerArcBeats.slice(0, 2).map((b) => (
-                      <div key={b.id} className="flex items-center gap-2 text-[11px]">
-                        <span
-                          className="rounded px-1.5 py-0.5 font-mono text-[9px] font-bold"
-                          style={{ backgroundColor: pal.accentHex, color: pal.accentText }}
-                        >
-                          {b.monthShort}
-                        </span>
-                        <span className="truncate text-slate-200">{b.detail}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-slate-300">
-                    Active profile hub · {analytics.totals.posts} verified {analytics.year} stories shipped
-                  </div>
-                )}
-              </div>
-
-              {/* Cell B (7x3): Interactive 3-Tab Switcher (2027 Hooks | Comments | 2026 Media) */}
-              <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-7 lg:row-span-3 ${cellCls}`}
-                style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="font-mono text-[10px] font-bold uppercase"
-                    style={{ color: pal.accentHex }}
+                  <button
+                    type="button"
+                    onClick={() => setPassportBack((b) => !b)}
+                    className="rounded-full border border-amber-300/35 bg-amber-300/10 px-2.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 transition hover:bg-amber-300 hover:text-slate-950"
                   >
-                    ✨ Interactive Insights Hub
-                  </span>
-                  <div className="inline-flex rounded-full border border-white/15 bg-black/35 p-0.5 text-[10px] font-bold">
-                    {[
-                      { id: "hooks", label: "💡 2027 Hooks" },
-                      { id: "comments", label: "💬 Comments" },
-                      { id: "media", label: "🖼️ 2026 Media" },
-                    ].map((tb) => (
-                      <button
-                        key={tb.id}
-                        type="button"
-                        onClick={() => setOrbitRightTab(tb.id as typeof orbitRightTab)}
-                        className={`rounded-full px-2.5 py-0.5 transition ${
-                          orbitRightTab === tb.id
-                            ? "bg-amber-400 text-slate-950"
-                            : "text-slate-300 hover:text-white"
-                        }`}
-                      >
-                        {tb.label}
-                      </button>
-                    ))}
-                  </div>
+                    {passportBack ? "View Card Front" : "Add 2027 Goal"}
+                  </button>
                 </div>
 
-                {orbitRightTab === "hooks" && (
-                  <div className="my-auto space-y-2 py-1">
-                    <div className="flex flex-wrap gap-1.5">
-                      {narrative.contentBrainClusters.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => setSelectedClusterId(c.id)}
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
-                            selectedCluster?.id === c.id
-                              ? "bg-amber-400 text-slate-950"
-                              : "bg-white/10 text-slate-200 hover:bg-white/20"
-                          }`}
-                        >
-                          {c.topic}
-                        </button>
-                      ))}
-                    </div>
-                    {selectedCluster && (
-                      <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 p-3">
-                        <p className="line-clamp-2 text-xs font-medium text-slate-100">
-                          “{selectedCluster.nextPostIdeas[0]?.hook}”
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyString(selectedCluster.nextPostIdeas[0]?.hook || "")
-                          }
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] font-bold"
-                          style={{ backgroundColor: pal.accentHex, color: pal.accentText }}
-                        >
-                          {copiedText === selectedCluster.nextPostIdeas[0]?.hook ? (
-                            <Check className="h-3 w-3" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          Copy
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {orbitRightTab === "comments" && (
-                  <div className="my-auto space-y-1.5 py-1">
-                    {extractedTopComments.length > 0 ? (
-                      extractedTopComments.map((c, ci) => (
-                        <div
-                          key={ci}
-                          className="rounded-xl border border-white/10 bg-black/25 px-3 py-1.5 text-[11px]"
-                        >
-                          <strong style={{ color: pal.accentHex }}>{c.author}:</strong>{" "}
-                          <span className="line-clamp-1 text-slate-200">{c.text}</span>
-                        </div>
-                      ))
-                    ) : narrative.hookRemixes[0] ? (
-                      narrative.hookRemixes[0].remixes.slice(0, 2).map((rx) => (
-                        <div
-                          key={rx.style}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-1.5 text-[11px]"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-mono text-[9px] font-bold uppercase text-amber-300">
-                              {rx.style}:{" "}
-                            </span>
-                            <span className="line-clamp-1 text-slate-200">{rx.hook}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => copyString(rx.hook)}
-                            className="shrink-0 font-mono text-[10px] font-bold text-amber-300"
-                          >
-                            Copy
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-slate-400">
-                        Public post comments appear here automatically when indexed.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {orbitRightTab === "media" && (
-                  <div className="my-auto grid grid-cols-3 gap-2 py-1">
-                    {(analytics.galleryImages && analytics.galleryImages.length > 0
-                      ? analytics.galleryImages.slice(0, 3).map((u) => proxyLicdnImage(u) || pal.artImageSrc)
-                      : [pal.artImageSrc, "/images/art-capsule.jpg", "/images/art-trophy-3d.jpg"]
-                    ).map((src, mi) => (
-                      <button
-                        key={mi}
-                        type="button"
-                        onClick={() => setInspectedMediaSrc(src)}
-                        className="group overflow-hidden rounded-xl border border-white/15"
+                {!passportBack ? (
+                  <>
+                    {/* Identity Strip inside Collectible Pass */}
+                    <div className="flex items-center gap-3.5">
+                      <div
+                        className="shrink-0 rounded-2xl p-[2px]"
+                        style={{ background: pal.borderGradient }}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={src}
-                          alt={`Gallery visual ${mi + 1}`}
-                          className="h-24 w-full object-cover transition duration-300 group-hover:scale-105"
+                          src={avatarSrc}
+                          alt={analytics.profile.name}
+                          className="h-16 w-16 rounded-[14px] bg-slate-900 object-cover"
                         />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Cell C (7x3): Interactive Wax-Seal Glass Capsule */}
-              <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-7 lg:row-span-3 ${cellCls}`}
-                style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
-              >
-                {!letterOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLetterOpen(true);
-                      soundEngine.playChime("unlock");
-                    }}
-                    className="group flex h-full w-full items-center gap-4 text-left"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src="/images/art-capsule.jpg"
-                      alt="Sealed Glass Capsule"
-                      className="h-24 w-24 shrink-0 rounded-2xl object-cover shadow-lg ring-1 ring-amber-300/35 transition duration-300 group-hover:scale-105"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className="font-editorial text-2xl italic"
-                        style={{ color: pal.accentHex }}
-                      >
-                        {narrative.letter.salutation}
                       </div>
-                      <p className="mt-1 line-clamp-2 text-xs text-slate-300">
-                        {narrative.predictions2027[0]}
-                      </p>
-                      <span
-                        className="mt-2.5 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] font-bold shadow"
-                        style={{ backgroundColor: pal.accentHex, color: pal.accentText }}
-                      >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        Break Wax Seal &amp; Read {analytics.year} Letter
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono text-[10px] font-bold uppercase text-purple-300">
+                          {narrative.archetype.title} · {narrative.archetype.rarity}
+                        </div>
+                        <h3 className="truncate font-display text-xl font-extrabold text-white">
+                          {analytics.profile.name}
+                        </h3>
+                        <p className="truncate font-mono text-[11px] text-slate-400">
+                          @{analytics.profile.handle}
+                          {analytics.profile.location ? ` · ${analytics.profile.location}` : ""}
+                        </p>
+                      </div>
                     </div>
-                  </button>
-                ) : (
-                  <div className="flex h-full flex-col justify-between text-xs leading-relaxed">
-                    <div className="flex items-center justify-between">
-                      <strong className="text-sm" style={{ color: pal.accentHex }}>
-                        {narrative.letter.salutation}
-                      </strong>
+
+                    {/* Dual Orbit Ring + Verified Totals Bar */}
+                    <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-black/30 p-3">
+                      <OrbitDualRingInfographic
+                        followersCount={analytics.profile.followersCount ?? 0}
+                        connectionsCount={analytics.profile.connectionsCount ?? 0}
+                        postsCount={analytics.totals.posts}
+                        accentHex={pal.accentHex}
+                        secondaryHex={pal.secondaryHex}
+                      />
+                      <div className="grid flex-1 grid-cols-2 gap-2 text-left">
+                        <div>
+                          <div className="font-display text-lg font-extrabold text-white">
+                            {formatCompactCount(analytics.profile.followersCount)}
+                          </div>
+                          <div className="font-mono text-[9px] text-slate-400">Followers</div>
+                        </div>
+                        <div>
+                          <div className="font-display text-lg font-extrabold text-amber-300">
+                            {formatCompactCount(analytics.profile.connectionsCount)}
+                          </div>
+                          <div className="font-mono text-[9px] text-slate-400">Connections</div>
+                        </div>
+                        <div>
+                          <div className="font-display text-lg font-extrabold text-white">
+                            {analytics.totals.reactionsReceived.toLocaleString()}
+                          </div>
+                          <div className="font-mono text-[9px] text-slate-400">Reactions</div>
+                        </div>
+                        <div>
+                          <div className="font-display text-lg font-extrabold text-cyan-300">
+                            {analytics.chronotype.luckyDay.slice(0, 3)}
+                          </div>
+                          <div className="font-mono text-[9px] text-slate-400">Peak Day</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Geometric Checksum & Skills Bar at Bottom of Collectible Pass */}
+                    <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                      <div className="flex flex-wrap gap-1">
+                        {(analytics.profile.skills ?? []).slice(0, 3).map((sk) => (
+                          <span
+                            key={sk}
+                            className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[9px] font-bold text-slate-200"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setLetterOpen(false)}
-                        className="font-mono text-[10px] underline text-slate-400 hover:text-white"
+                        onClick={() => handleDownloadCurrentPng(4)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400 px-3 py-1 font-mono text-[10px] font-extrabold text-slate-950 transition hover:bg-white"
                       >
-                        Re-Seal Capsule
+                        <Download className="h-3 w-3" />
+                        Save Pass
                       </button>
                     </div>
-                    <p className="line-clamp-4 text-slate-200">
-                      {narrative.letter.paragraphs.slice(0, 2).join(" ")}
-                    </p>
-                    <p className="font-bold" style={{ color: pal.accentHex }}>
-                      — {narrative.letter.signOff}
-                    </p>
+                  </>
+                ) : (
+                  /* Flip-Side: Stamp Next-Year Goal onto Passport & Exports */
+                  <div className="flex flex-1 flex-col justify-between gap-3 py-2">
+                    <div>
+                      <div className="font-mono text-[10px] font-bold uppercase text-amber-300">
+                        Stamp 2027 North Star onto Your Passport
+                      </div>
+                      <p className="mt-1 text-xs text-slate-300">
+                        This line embeds directly inside your downloaded 16:9 Passport PNG and `.ZIP` pack.
+                      </p>
+                      <input
+                        type="text"
+                        value={sealedGoal2027}
+                        onChange={(e) => onUpdateGoal(e.target.value)}
+                        placeholder="e.g. Ship open-source AI infra weekly..."
+                        className="mt-3 w-full rounded-xl border border-amber-300/35 bg-black/40 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        "Ship weekly build logs",
+                        "Speak at 2 conferences",
+                        "Grow 2x meaningful peers",
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => onUpdateGoal(preset)}
+                          className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-semibold text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Cell D (5x3): Sealed 2027 North Star Contract */}
-              <div
-                className={`flex flex-col justify-between rounded-[22px] border p-4 sm:col-span-6 lg:col-span-5 lg:row-span-3 ${cellCls}`}
-                style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
-              >
-                <div>
-                  <div
-                    className="font-mono text-[10px] font-bold uppercase"
-                    style={{ color: pal.accentHex }}
-                  >
-                    🎯 2027 North Star Goal (Stamps onto Exports)
+              {/* RIGHT (7 cols): Real 2026 Visual Gallery Wall + One-Click LinkedIn Recap Post Composer */}
+              <div className="flex flex-col gap-3.5 sm:col-span-6 lg:col-span-7">
+                {/* Real Extracted Visual Gallery Strip */}
+                <div
+                  className={`flex flex-col gap-2.5 rounded-[22px] border p-4 ${cellCls}`}
+                  style={{ backgroundColor: pal.tileBg, borderColor: pal.borderHex }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-amber-300">
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      {mediaPosts.length > 0
+                        ? `Your ${analytics.year} LinkedIn Visual Feed (Click to inspect)`
+                        : "Extracted Highlights & Public Comments"}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {mediaPosts.length > 0
+                        ? `${mediaPosts.length} media posts`
+                        : `${analytics.totals.posts} posts`}
+                    </span>
                   </div>
-                  <input
-                    type="text"
-                    value={sealedGoal2027}
-                    onChange={(e) => onUpdateGoal(e.target.value)}
-                    placeholder="Write your 2027 North Star goal..."
-                    className="mt-2 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
-                  />
+
+                  {mediaPosts.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      {mediaPosts.map((mp) => {
+                        const imgSrc = proxyLicdnImage(mp.imageUrl) || pal.artImageSrc;
+                        return (
+                          <button
+                            key={mp.id}
+                            type="button"
+                            onClick={() => setInspectedPost(mp)}
+                            className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-black/35 p-2 text-left transition hover:border-amber-300/50"
+                          >
+                            <div className="aspect-[16/10] w-full overflow-hidden rounded-xl bg-black/40">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={imgSrc}
+                                alt={safeTruncate(mp.headline, 40)}
+                                className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
+                              />
+                            </div>
+                            <div className="mt-2 space-y-0.5 px-1">
+                              <div className="flex items-center justify-between font-mono text-[9px] font-bold text-amber-300">
+                                <span>{formatShortDate(mp.date)}</span>
+                                <span>{mp.reactions}♥</span>
+                              </div>
+                              <p className="line-clamp-2 text-[10px] font-medium text-slate-200">
+                                {safeTruncate(mp.headline, 58)}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : extractedTopComments.length > 0 ? (
+                    <div className="space-y-2">
+                      {extractedTopComments.map((c, ci) => (
+                        <div
+                          key={ci}
+                          className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200"
+                        >
+                          <strong className="text-amber-300">{c.author}:</strong>{" "}
+                          {safeTruncate(c.text, 120)}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {analytics.hallOfFame.slice(0, 2).map((hp) => (
+                        <button
+                          key={hp.id}
+                          type="button"
+                          onClick={() => setInspectedPost(hp)}
+                          className="rounded-2xl border border-white/10 bg-black/30 p-3 text-left transition hover:border-amber-300/40"
+                        >
+                          <div className="font-mono text-[9px] font-bold text-amber-300">
+                            {formatShortDate(hp.date)} · {hp.reactions} reactions
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-xs text-slate-200">
+                            {safeTruncate(hp.headline, 88)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    "Ship weekly build logs",
-                    "Speak at 2 conferences",
-                    "Grow 2× real connections",
-                  ].map((preset) => (
+                {/* One-Click Ready-to-Post LinkedIn Recap Composer */}
+                <div
+                  className={`flex flex-1 flex-col justify-between gap-2.5 rounded-[22px] border p-4 ${cellCls}`}
+                  style={{ backgroundColor: pal.tileMutedBg, borderColor: pal.borderHex }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-amber-300">
+                      <Share2 className="h-3.5 w-3.5" />
+                      Ready-to-Post {analytics.year} LinkedIn Recap
+                    </span>
                     <button
-                      key={preset}
                       type="button"
-                      onClick={() => onUpdateGoal(preset)}
-                      className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200 transition hover:bg-amber-400 hover:text-slate-950"
+                      onClick={() => copyString(shareRecapText)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 font-mono text-[10px] font-extrabold text-slate-950 transition hover:bg-white"
                     >
-                      + {preset}
+                      {copiedText === shareRecapText ? (
+                        <>
+                          <Check className="h-3 w-3" />
+                          Copied Caption
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy Post Caption
+                        </>
+                      )}
                     </button>
-                  ))}
+                  </div>
+
+                  <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-black/35 p-3 font-sans text-xs leading-relaxed text-slate-100">
+                    {shareRecapText}
+                  </pre>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Synchronized Bottom Studio Bar */}
+          {/* Clean Footer Line */}
           <div
-            className="mt-3 flex shrink-0 items-center justify-between border-t pt-2.5 text-[11px]"
+            className="flex items-center justify-between border-t pt-2.5 text-[11px]"
             style={{ borderColor: pal.borderHex, color: pal.textMuted }}
           >
             <span className="font-bold">
               PrismIn Studio · LinkedIn Wrapped {analytics.year}
             </span>
             <span className="hidden truncate font-mono text-[10px] sm:inline">
-              {idx === 0
-                ? kpiItems[activeKpiIdx]?.note
-                : `Interactive 16:9 Bento Card · Click any widget to explore`}
+              {pal.code} · {pal.title}
             </span>
           </div>
         </div>
@@ -1670,7 +1763,6 @@ export function BentoExperience({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 5-Slide Cinema vs All-5 16:9 Wall */}
             <div className="inline-flex rounded-full border border-slate-900/15 bg-slate-100 p-0.5 text-xs font-bold">
               <button
                 type="button"
@@ -1730,7 +1822,7 @@ export function BentoExperience({
         </div>
       </header>
 
-      {/* CINEMA SLIDE MODE (Synchronized 16:9 Landscape Stage) */}
+      {/* CINEMA SLIDE MODE */}
       {viewMode === "cinema" ? (
         <>
           <main className="mx-auto my-4 flex w-full max-w-[1280px] flex-1 items-center justify-center gap-3 px-4 sm:gap-5">
@@ -1744,14 +1836,14 @@ export function BentoExperience({
               <ArrowLeft className="h-5 w-5" />
             </button>
 
-            <div className="w-full max-w-[1120px]">
+            <div className="w-full max-w-[1140px]">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={slideIdx}
                   initial={{ opacity: 0, y: 12, scale: 0.99 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.99 }}
-                  transition={{ duration: 0.25 }}
+                  transition={{ duration: 0.24 }}
                 >
                   {renderCardBody(slideIdx)}
                 </motion.div>
@@ -1769,8 +1861,8 @@ export function BentoExperience({
             </button>
           </main>
 
-          {/* 5-Slide Interactive Card Switcher Bar */}
-          <footer className="mx-auto flex w-full max-w-3xl flex-col items-center gap-2 px-4 pb-5">
+          {/* 5-Slide Interactive Switcher Bar */}
+          <footer className="mx-auto flex w-full max-w-4xl flex-col items-center gap-2 px-4 pb-5">
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
@@ -1790,7 +1882,7 @@ export function BentoExperience({
                     setSlideIdx(idx);
                     soundEngine.playChime("step");
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${
                     slideIdx === idx
                       ? "scale-105 bg-slate-950 text-white shadow-md ring-2 ring-white/50"
                       : "bg-white/85 text-slate-700 hover:bg-white"
@@ -1800,9 +1892,10 @@ export function BentoExperience({
                     className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: p.accentHex }}
                   />
-                  <span>{p.heroEmoji}</span>
+                  <span className="font-mono text-[10px] opacity-75">
+                    0{idx + 1}
+                  </span>
                   <span className="hidden md:inline">{p.title}</span>
-                  <span className="md:hidden">{String(idx + 1).padStart(2, "0")}</span>
                 </button>
               ))}
 
@@ -1817,29 +1910,27 @@ export function BentoExperience({
               </button>
             </div>
             <span className="font-mono text-[10px] font-bold opacity-75">
-              Use ← → arrow keys or click inside any widget · {activePalette.code} (16:9 Synchronized Studio)
+              Use ← → arrow keys or click any element inside · {activePalette.code}
             </span>
           </footer>
         </>
       ) : (
-        /* ALL 5 16:9 STACKED PRESENTATION GALLERY */
+        /* ALL 5 STACKED PRESENTATION GALLERY */
         <main className="mx-auto w-full max-w-[1140px] space-y-8 px-4 py-8 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-3xl font-extrabold text-slate-950">
-                Complete {analytics.year} 16:9 Bento Gallery
-              </h2>
-              <p className="text-sm text-slate-600">
-                Every card below stays interactive — click any chart or Download any individual 1600×900 PNG.
-              </p>
-            </div>
+          <div>
+            <h2 className="font-display text-3xl font-extrabold text-slate-950">
+              Complete {analytics.year} 5-Card Bento Deck
+            </h2>
+            <p className="text-sm text-slate-600">
+              Every card stays interactive below — save individual 1600×900 PNGs or download the complete `.ZIP`.
+            </p>
           </div>
 
           {BENTO_SLIDE_PALETTES.map((pal, idx) => (
             <div key={pal.code} className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
                 <span className="font-mono text-xs font-bold uppercase text-slate-700">
-                  {pal.heroEmoji} Card {pal.code} — {pal.title}
+                  Card {pal.code} — {pal.title}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -1874,7 +1965,7 @@ export function BentoExperience({
           onClick={() => setInspectedPost(null)}
         >
           <div
-            className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-6 text-slate-950 shadow-2xl"
+            className="w-full max-w-2xl rounded-3xl border border-slate-200 bg-white p-6 text-slate-950 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1894,15 +1985,15 @@ export function BentoExperience({
               <img
                 src={proxyLicdnImage(inspectedPost.imageUrl) || ""}
                 alt="Post visual"
-                className="mt-4 max-h-60 w-full rounded-2xl border border-slate-200 object-cover"
+                className="mt-4 max-h-72 w-full rounded-2xl border border-slate-200 bg-slate-50 object-contain p-1"
               />
             )}
-            <p className="mt-4 max-h-56 overflow-y-auto whitespace-pre-line text-sm leading-relaxed text-slate-800">
+            <p className="mt-4 max-h-60 overflow-y-auto whitespace-pre-line text-sm leading-relaxed text-slate-800">
               {inspectedPost.fullText}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
               <span className="font-mono text-xs font-bold text-slate-600">
-                ❤️ {inspectedPost.reactions} reactions · 💬 {inspectedPost.comments} comments · 🔁{" "}
+                {inspectedPost.reactions} reactions · {inspectedPost.comments} comments ·{" "}
                 {inspectedPost.reposts} reposts
               </span>
               {inspectedPost.url && (
@@ -1941,7 +2032,7 @@ export function BentoExperience({
             <img
               src={inspectedMediaSrc}
               alt="Enlarged visual"
-              className="max-h-[75vh] w-full rounded-2xl object-contain"
+              className="max-h-[78vh] w-full rounded-2xl object-contain"
             />
           </div>
         </div>

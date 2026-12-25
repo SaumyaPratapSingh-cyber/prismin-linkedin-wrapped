@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 
 /**
- * Interactive SVG Data Visualizations & Crisp Vector Graphics for PrismIn 16:9 Bento Grid.
+ * Interactive SVG Data Visualizations for PrismIn Studio Bento Cards.
  */
 
 export function CreatorRadarInfographic({
@@ -16,16 +16,16 @@ export function CreatorRadarInfographic({
   secondaryHex: string;
 }) {
   const axes = [
-    { key: "reach", label: "Reach", val: stats.reach, note: "Reaction velocity vs audience" },
-    { key: "depth", label: "Depth", val: stats.depth, note: "Long-form structure & substance" },
-    { key: "reciprocity", label: "Warmth", val: stats.reciprocity, note: "Community comments & dialogue" },
-    { key: "momentum", label: "Momentum", val: stats.momentum, note: "Consistent shipping rhythm" },
+    { key: "reach", label: "Reach", val: stats.reach, note: "Reaction velocity relative to peer baseline" },
+    { key: "depth", label: "Depth", val: stats.depth, note: "Technical structure and substance per post" },
+    { key: "reciprocity", label: "Warmth", val: stats.reciprocity, note: "Conversation spark and reply engagement" },
+    { key: "momentum", label: "Momentum", val: stats.momentum, note: "Consistent multi-month publishing cadence" },
   ];
   const [activeIdx, setActiveIdx] = useState<number>(0);
 
-  const cx = 110;
-  const cy = 96;
-  const maxR = 62;
+  const cx = 120;
+  const cy = 98;
+  const maxR = 64;
 
   const getPoint = (idx: number, ratio: number) => {
     const angle = (idx / 4) * Math.PI * 2 - Math.PI / 2;
@@ -35,21 +35,20 @@ export function CreatorRadarInfographic({
     };
   };
 
-  const dataPoints = axes.map((a, i) => getPoint(i, Math.max(0.18, Math.min(1, a.val / 100))));
+  const dataPoints = axes.map((a, i) => getPoint(i, Math.max(0.2, Math.min(1, a.val / 100))));
   const polyPoints = dataPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 
   return (
-    <div className="flex h-full flex-col justify-between">
-      <div className="relative mx-auto flex w-full max-w-[230px] items-center justify-center">
-        <svg viewBox="0 0 220 192" className="h-auto w-full overflow-visible">
+    <div className="flex flex-1 flex-col justify-between gap-2">
+      <div className="relative mx-auto flex w-full max-w-[260px] items-center justify-center">
+        <svg viewBox="0 0 240 196" className="h-auto w-full overflow-visible">
           <defs>
             <linearGradient id="radarPolyGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor={accentHex} stopOpacity="0.48" />
-              <stop offset="100%" stopColor={secondaryHex} stopOpacity="0.22" />
+              <stop offset="0%" stopColor={accentHex} stopOpacity="0.46" />
+              <stop offset="100%" stopColor={secondaryHex} stopOpacity="0.2" />
             </linearGradient>
           </defs>
 
-          {/* Concentric Diamond Rings */}
           {[0.33, 0.66, 1].map((ring) => {
             const pts = [0, 1, 2, 3]
               .map((i) => getPoint(i, ring))
@@ -67,7 +66,6 @@ export function CreatorRadarInfographic({
             );
           })}
 
-          {/* Crosshair Spokes */}
           {[0, 1, 2, 3].map((i) => {
             const p = getPoint(i, 1);
             return (
@@ -84,7 +82,6 @@ export function CreatorRadarInfographic({
             );
           })}
 
-          {/* Creator Score Polygon */}
           <polygon
             points={polyPoints}
             fill="url(#radarPolyGrad)"
@@ -93,10 +90,9 @@ export function CreatorRadarInfographic({
             strokeLinejoin="round"
           />
 
-          {/* Interactive Axis Vertices & Labels */}
           {axes.map((a, i) => {
             const pt = dataPoints[i];
-            const lp = getPoint(i, 1.24);
+            const lp = getPoint(i, 1.26);
             const isSel = activeIdx === i;
             return (
               <g
@@ -105,7 +101,7 @@ export function CreatorRadarInfographic({
                 onClick={() => setActiveIdx(i)}
                 onMouseEnter={() => setActiveIdx(i)}
               >
-                {isSel && <circle cx={pt.x} cy={pt.y} r="9" fill={accentHex} fillOpacity="0.24" />}
+                {isSel && <circle cx={pt.x} cy={pt.y} r="9" fill={accentHex} fillOpacity="0.22" />}
                 <circle
                   cx={pt.x}
                   cy={pt.y}
@@ -128,10 +124,10 @@ export function CreatorRadarInfographic({
         </svg>
       </div>
 
-      <div className="mt-1 rounded-xl bg-slate-900/5 px-2.5 py-1.5 text-center text-[10px] font-semibold text-slate-700">
+      <div className="rounded-xl border border-slate-900/10 bg-slate-900/[0.03] px-3 py-1.5 text-center text-[11px] font-medium text-slate-700">
         <span className="font-bold" style={{ color: accentHex }}>
-          {axes[activeIdx].label} {axes[activeIdx].val}/99:
-        </span>{" "}
+          {axes[activeIdx].label} {axes[activeIdx].val}/99 —{" "}
+        </span>
         {axes[activeIdx].note}
       </div>
     </div>
@@ -157,8 +153,8 @@ export function BreakoutVelocityChart({
 
   if (bars.length === 0) {
     return (
-      <div className="flex h-28 items-center justify-center text-xs text-slate-400">
-        No activity curve detected yet
+      <div className="flex h-36 items-center justify-center text-xs text-slate-400">
+        No activity trajectory indexed yet
       </div>
     );
   }
@@ -167,53 +163,60 @@ export function BreakoutVelocityChart({
     1,
     ...bars.map((b) => (hasRealReactions ? b.reactions : b.isPeak ? 10 : 5))
   );
-  const W = 440;
-  const H = 128;
-  const padX = 18;
-  const padY = 16;
-  const innerW = W - padX * 2;
-  const innerH = H - padY * 2;
+  const W = 520;
+  const H = 156;
+  const padL = 36;
+  const padR = 16;
+  const padT = 16;
+  const padB = 22;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
 
   const pts = bars.map((b, i) => {
     const val = hasRealReactions ? b.reactions : b.isPeak ? 10 : 4 + (i % 4);
-    const x = bars.length === 1 ? W / 2 : padX + (i / (bars.length - 1)) * innerW;
-    const y = H - padY - (val / maxVal) * innerH;
+    const x = bars.length === 1 ? W / 2 : padL + (i / (bars.length - 1)) * innerW;
+    const y = H - padB - (val / maxVal) * innerH;
     return { x, y, val, ...b };
   });
 
   const linePath = pts
     .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(" ");
-  const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${H - padY} L ${pts[0].x.toFixed(1)} ${H - padY} Z`;
+  const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${H - padB} L ${pts[0].x.toFixed(1)} ${H - padB} Z`;
 
   return (
-    <div className="flex flex-1 flex-col justify-between">
-      <div className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          onClick={() => setMode("curve")}
-          className={`rounded-full px-2.5 py-0.5 font-mono text-[9px] font-bold transition ${
-            mode === "curve" ? "bg-slate-950 text-white" : "bg-slate-900/5 text-slate-600"
-          }`}
-        >
-          Area Curve
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("bars")}
-          className={`rounded-full px-2.5 py-0.5 font-mono text-[9px] font-bold transition ${
-            mode === "bars" ? "bg-slate-950 text-white" : "bg-slate-900/5 text-slate-600"
-          }`}
-        >
-          Bar Split
-        </button>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] font-semibold text-slate-500">
+          Hover or click any point to inspect that post
+        </span>
+        <div className="inline-flex rounded-full bg-slate-900/5 p-0.5">
+          <button
+            type="button"
+            onClick={() => setMode("curve")}
+            className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold transition ${
+              mode === "curve" ? "bg-slate-950 text-white" : "text-slate-600"
+            }`}
+          >
+            Area Curve
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("bars")}
+            className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold transition ${
+              mode === "bars" ? "bg-slate-950 text-white" : "text-slate-600"
+            }`}
+          >
+            Bars
+          </button>
+        </div>
       </div>
 
       {mode === "curve" ? (
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-28 w-full overflow-visible">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full overflow-visible">
           <defs>
             <linearGradient id="velArea" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={accentHex} stopOpacity="0.38" />
+              <stop offset="0%" stopColor={accentHex} stopOpacity="0.34" />
               <stop offset="100%" stopColor={secondaryHex} stopOpacity="0.03" />
             </linearGradient>
             <linearGradient id="velStroke" x1="0" y1="0" x2="1" y2="0">
@@ -221,18 +224,36 @@ export function BreakoutVelocityChart({
               <stop offset="100%" stopColor={secondaryHex} />
             </linearGradient>
           </defs>
-          {[0.25, 0.5, 0.75].map((r) => (
-            <line
-              key={r}
-              x1={padX}
-              x2={W - padX}
-              y1={padY + innerH * r}
-              y2={padY + innerH * r}
-              stroke="#0f172a"
-              strokeOpacity="0.07"
-              strokeDasharray="3 4"
-            />
-          ))}
+
+          {[
+            { frac: 0, label: `${maxVal}` },
+            { frac: 0.5, label: `${Math.round(maxVal / 2)}` },
+            { frac: 1, label: "0" },
+          ].map((g) => {
+            const gy = padT + innerH * g.frac;
+            return (
+              <g key={g.frac}>
+                <line
+                  x1={padL}
+                  x2={W - padR}
+                  y1={gy}
+                  y2={gy}
+                  stroke="#0f172a"
+                  strokeOpacity="0.08"
+                  strokeDasharray="3 4"
+                />
+                <text
+                  x={padL - 6}
+                  y={gy + 3}
+                  textAnchor="end"
+                  className="fill-slate-400 font-mono text-[9px] font-semibold"
+                >
+                  {hasRealReactions ? g.label : ""}
+                </text>
+              </g>
+            );
+          })}
+
           <path d={areaPath} fill="url(#velArea)" />
           <path
             d={linePath}
@@ -242,8 +263,13 @@ export function BreakoutVelocityChart({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+
           {pts.map((p, i) => {
             const isSel = activeBarIdx === i;
+            const d = new Date(p.date);
+            const monthLabel = Number.isNaN(d.getTime())
+              ? ""
+              : d.toLocaleDateString("en-US", { month: "short" });
             return (
               <g
                 key={p.id}
@@ -251,41 +277,60 @@ export function BreakoutVelocityChart({
                 onClick={() => onSelectBar(i)}
                 onMouseEnter={() => onSelectBar(i)}
               >
-                <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
+                <circle cx={p.x} cy={p.y} r="15" fill="transparent" />
                 {isSel && <circle cx={p.x} cy={p.y} r="10" fill={accentHex} fillOpacity="0.22" />}
                 <circle
                   cx={p.x}
                   cy={p.y}
-                  r={isSel || p.isPeak ? "5.2" : "3.5"}
+                  r={isSel || p.isPeak ? "5.2" : "3.8"}
                   fill={isSel || p.isPeak ? accentHex : "#ffffff"}
                   stroke={accentHex}
                   strokeWidth="2"
                 />
+                {monthLabel && (
+                  <text
+                    x={p.x}
+                    y={H - 4}
+                    textAnchor="middle"
+                    className={`font-mono text-[9px] ${
+                      isSel ? "fill-slate-900 font-bold" : "fill-slate-400"
+                    }`}
+                  >
+                    {monthLabel}
+                  </text>
+                )}
               </g>
             );
           })}
         </svg>
       ) : (
-        <div className="flex h-28 items-end gap-1.5 pt-2">
+        <div className="flex h-36 items-end gap-2 pt-3">
           {bars.map((b, i) => {
             const pct = hasRealReactions
-              ? Math.max(14, Math.round((b.reactions / maxVal) * 100))
+              ? Math.max(12, Math.round((b.reactions / maxVal) * 100))
               : b.isPeak
               ? 94
               : 46 + (i % 3) * 12;
             const isSel = activeBarIdx === i;
+            const d = new Date(b.date);
+            const monthLabel = Number.isNaN(d.getTime())
+              ? ""
+              : d.toLocaleDateString("en-US", { month: "short" });
             return (
               <button
                 key={b.id}
                 type="button"
                 onClick={() => onSelectBar(i)}
                 onMouseEnter={() => onSelectBar(i)}
-                className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
+                className="flex h-full flex-1 flex-col items-center justify-end gap-1"
               >
+                <span className="font-mono text-[9px] font-bold text-slate-600">
+                  {b.reactions}
+                </span>
                 <div
                   className="w-full rounded-t-md transition-all"
                   style={{
-                    height: `${pct}%`,
+                    height: `${Math.max(10, pct - 14)}%`,
                     background:
                       isSel || b.isPeak
                         ? `linear-gradient(180deg, ${accentHex}, ${secondaryHex})`
@@ -293,6 +338,7 @@ export function BreakoutVelocityChart({
                     outline: isSel ? `2px solid ${accentHex}` : "none",
                   }}
                 />
+                <span className="font-mono text-[9px] text-slate-500">{monthLabel}</span>
               </button>
             );
           })}
@@ -313,7 +359,6 @@ export function BirthdayCakeIllustration({
 
   return (
     <div className="flex flex-col items-center select-none">
-      {/* Numeric Candles */}
       <div className="flex items-end justify-center gap-1.5">
         {digits.map((d, i) => (
           <div key={i} className="flex flex-col items-center">
@@ -337,7 +382,6 @@ export function BirthdayCakeIllustration({
         ))}
       </div>
 
-      {/* Frosting Cake Base */}
       <div className="relative -mt-0.5 w-36 overflow-hidden rounded-xl border-2 border-slate-950 bg-[#bae6fd] shadow-[3px_3px_0_#0f172a]">
         <div className="relative h-4 border-b-2 border-slate-950 bg-white">
           <div className="absolute -bottom-2 left-3 h-2.5 w-3.5 rounded-b-full border-x-2 border-b-2 border-slate-950 bg-white" />
@@ -422,7 +466,7 @@ export function ComicStarburstIllustration({
   }
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[200px] items-center justify-center">
+    <div className="relative mx-auto flex w-full max-w-[196px] items-center justify-center">
       <svg viewBox="0 0 280 168" className="h-auto w-full drop-shadow-[0_4px_0_rgba(15,23,42,0.12)]">
         <polygon points={points.join(" ")} fill={accentHex} />
       </svg>
@@ -458,7 +502,7 @@ export function InteractiveFormatDonut({
   return (
     <div className="relative mx-auto flex h-32 w-32 shrink-0 items-center justify-center">
       <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90 overflow-visible">
-        <circle cx="80" cy="80" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="26" />
+        <circle cx="80" cy="80" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="24" />
         {segments.map((seg, i) => {
           const len = (seg.count / sum) * circumference;
           const dashOffset = -offsetAcc;
@@ -472,7 +516,7 @@ export function InteractiveFormatDonut({
               r={radius}
               fill="none"
               stroke={paletteColors[i % paletteColors.length]}
-              strokeWidth={isSel ? "32" : "24"}
+              strokeWidth={isSel ? "30" : "22"}
               strokeDasharray={`${len} ${circumference - len}`}
               strokeDashoffset={dashOffset}
               className="cursor-pointer transition-all duration-200"
@@ -531,7 +575,7 @@ export function TopicProgressInfographic({
             <div className="flex items-center justify-between text-[11px]">
               <span className="truncate font-bold text-slate-900">{t.topic}</span>
               <span className="font-mono text-[10px] font-bold text-slate-600">
-                {t.postCount} posts · avg {t.avgReactions}♥
+                {t.postCount} posts · avg {t.avgReactions} reactions
               </span>
             </div>
             <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-900/10">
@@ -560,9 +604,9 @@ export function OrbitDualRingInfographic({
   accentHex: string;
   secondaryHex: string;
 }) {
-  const rOuter = 44;
+  const rOuter = 40;
   const cOuter = 2 * Math.PI * rOuter;
-  const rInner = 31;
+  const rInner = 28;
   const cInner = 2 * Math.PI * rInner;
   const ratio =
     followersCount > 0
@@ -571,33 +615,33 @@ export function OrbitDualRingInfographic({
 
   return (
     <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
-      <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
-        <circle cx="56" cy="56" r={rOuter} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+        <circle cx="50" cy="50" r={rOuter} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="7" />
         <circle
-          cx="56"
-          cy="56"
+          cx="50"
+          cy="50"
           r={rOuter}
           fill="none"
           stroke={accentHex}
-          strokeWidth="8"
+          strokeWidth="7"
           strokeLinecap="round"
           strokeDasharray={`${cOuter * 0.85} ${cOuter * 0.15}`}
         />
-        <circle cx="56" cy="56" r={rInner} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="7" />
+        <circle cx="50" cy="50" r={rInner} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
         <circle
-          cx="56"
-          cy="56"
+          cx="50"
+          cy="50"
           r={rInner}
           fill="none"
           stroke={secondaryHex}
-          strokeWidth="7"
+          strokeWidth="6"
           strokeLinecap="round"
           strokeDasharray={`${cInner * ratio} ${cInner * (1 - ratio)}`}
         />
       </svg>
       <div className="absolute flex flex-col items-center justify-center text-center">
-        <span className="font-mono text-sm font-black text-amber-300">{postsCount}p</span>
-        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-300">2026</span>
+        <span className="font-mono text-sm font-black text-amber-300">{postsCount}</span>
+        <span className="text-[8px] font-bold uppercase tracking-wider text-slate-300">posts</span>
       </div>
     </div>
   );
