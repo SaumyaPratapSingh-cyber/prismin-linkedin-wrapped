@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -39,6 +39,12 @@ import {
 import type { RankedPostSummary, WrappedExperience } from "@/types/wrapped";
 import { BENTO_SLIDE_PALETTES } from "@/lib/slidePalettes";
 import { buildAllTenBentoZip, renderSingleBentoCardPng } from "@/lib/export/bentoZipPack";
+import {
+  buildExactBentoImagePdfFromNodes,
+  buildExactBentoZipFromNodes,
+  buildExactMegaPosterFromNodes,
+  captureSingleCardPngBlob,
+} from "@/lib/export/domCaptureExport";
 import { downloadBlob } from "@/lib/export/bragDoc";
 import { soundEngine } from "@/lib/audio/soundEngine";
 import {
@@ -139,8 +145,10 @@ export function BentoExperience({
   const [inspectedPost, setInspectedPost] = useState<RankedPostSummary | null>(null);
   const [inspectedMediaSrc, setInspectedMediaSrc] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
-  const [busyExport, setBusyExport] = useState<"zip" | "png" | null>(null);
+  const [busyExport, setBusyExport] = useState<"zip" | "png" | "pdf" | "poster" | null>(null);
+  const [exportStageOpen, setExportStageOpen] = useState(false);
   const [moreExportsOpen, setMoreExportsOpen] = useState(false);
+  const exportNodeRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const totalSlides = BENTO_SLIDE_PALETTES.length;
   const activePalette = BENTO_SLIDE_PALETTES[slideIdx] ?? BENTO_SLIDE_PALETTES[0];
@@ -184,11 +192,63 @@ export function BentoExperience({
     reader.readAsDataURL(file);
   };
 
+  const runWithExportStage = async <T,>(
+    fn: (nodes: HTMLDivElement[]) => Promise<T>
+  ): Promise<T> => {
+    setExportStageOpen(true);
+    try {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      await new Promise((r) => window.setTimeout(r, 60));
+      const nodes = BENTO_SLIDE_PALETTES.map((_, idx) => exportNodeRefs.current[idx]).filter(
+        (n): n is HTMLDivElement => Boolean(n)
+      );
+      if (nodes.length !== BENTO_SLIDE_PALETTES.length) {
+        throw new Error("Export stage not mounted");
+      }
+      return await fn(nodes);
+    } finally {
+      setExportStageOpen(false);
+    }
+  };
+
   const handleDownloadZip = async () => {
     setBusyExport("zip");
     try {
-      const blob = await buildAllTenBentoZip(experience);
-      downloadBlob(blob, `${slug}-5-bento-16x9-2026.zip`);
+      const blob = await runWithExportStage((nodes) =>
+        buildExactBentoZipFromNodes(nodes, slug)
+      ).catch(() => buildAllTenBentoZip(experience));
+      downloadBlob(blob, `${slug}-5-bento-cards-2026.zip`);
+      soundEngine.playChime("unlock");
+    } finally {
+      setBusyExport(null);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setBusyExport("pdf");
+    try {
+      const pdfBytes = await runWithExportStage((nodes) =>
+        buildExactBentoImagePdfFromNodes(nodes)
+      );
+      downloadBlob(
+        new Blob([Uint8Array.from(pdfBytes)], { type: "application/pdf" }),
+        `${slug}-bento-deck-2026.pdf`
+      );
+      soundEngine.playChime("unlock");
+    } finally {
+      setBusyExport(null);
+    }
+  };
+
+  const handleDownloadMegaPoster = async () => {
+    setBusyExport("poster");
+    try {
+      const blob = await runWithExportStage((nodes) =>
+        buildExactMegaPosterFromNodes(nodes)
+      );
+      downloadBlob(blob, `${slug}-all-5-bento-poster-2026.png`);
       soundEngine.playChime("unlock");
     } finally {
       setBusyExport(null);
@@ -198,9 +258,11 @@ export function BentoExperience({
   const handleDownloadCurrentPng = async (targetIdx = slideIdx) => {
     setBusyExport("png");
     try {
-      const blob = await renderSingleBentoCardPng(experience, targetIdx);
+      const blob = await runWithExportStage((nodes) =>
+        captureSingleCardPngBlob(nodes[targetIdx])
+      ).catch(() => renderSingleBentoCardPng(experience, targetIdx));
       const num = String(targetIdx + 1).padStart(2, "0");
-      downloadBlob(blob, `${slug}-bento-16x9-${num}-2026.png`);
+      downloadBlob(blob, `${slug}-bento-${num}-2026.png`);
       soundEngine.playChime("step");
     } finally {
       setBusyExport(null);
@@ -309,7 +371,7 @@ export function BentoExperience({
     .filter(Boolean)
     .join("\n");
 
-  const renderCardBody = (idx: number) => {
+  const renderCardBody = (idx: number, isExport = false) => {
     const pal = BENTO_SLIDE_PALETTES[idx] ?? BENTO_SLIDE_PALETTES[0];
     const cellCls = pal.isDark ? "bento-cell-dark" : "bento-cell-light";
 
@@ -323,7 +385,7 @@ export function BentoExperience({
         }}
       >
         <div
-          className="film-grain-surface flex flex-col gap-3.5 overflow-hidden rounded-[29.5px] p-4 backdrop-blur-xl transition-colors duration-500 sm:p-5"
+          className={`${isExport ? "" : "film-grain-surface"} flex flex-col gap-3.5 overflow-hidden rounded-[29.5px] p-4 transition-colors duration-500 sm:p-5`}
           style={{
             backgroundColor: pal.cardBg,
             color: pal.textPrimary,
@@ -399,19 +461,21 @@ export function BentoExperience({
                         className="h-20 w-20 rounded-[18px] bg-white object-cover"
                       />
                     </div>
-                    <label
-                      title="Upload custom portrait"
-                      className="absolute -bottom-2 -right-2 flex cursor-pointer items-center gap-1 rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-bold text-white shadow transition hover:scale-105"
-                    >
-                      <Camera className="h-2.5 w-2.5" />
-                      Photo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleAvatarUpload}
-                      />
-                    </label>
+                    {!isExport && (
+                      <label
+                        title="Upload custom portrait"
+                        className="absolute -bottom-2 -right-2 flex cursor-pointer items-center gap-1 rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-bold text-white shadow transition hover:scale-105"
+                      >
+                        <Camera className="h-2.5 w-2.5" />
+                        Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleAvatarUpload}
+                        />
+                      </label>
+                    )}
                   </div>
 
                   <div className="min-w-0 flex-1">
@@ -1452,13 +1516,15 @@ export function BentoExperience({
                       {analytics.year} Creator Passport
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setPassportBack((b) => !b)}
-                    className="rounded-full border border-amber-300/35 bg-amber-300/10 px-2.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 transition hover:bg-amber-300 hover:text-slate-950"
-                  >
-                    {passportBack ? "View Card Front" : "Add 2027 Goal"}
-                  </button>
+                  {!isExport && (
+                    <button
+                      type="button"
+                      onClick={() => setPassportBack((b) => !b)}
+                      className="rounded-full border border-amber-300/35 bg-amber-300/10 px-2.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 transition hover:bg-amber-300 hover:text-slate-950"
+                    >
+                      {passportBack ? "View Card Front" : "Add 2027 Goal"}
+                    </button>
+                  )}
                 </div>
 
                 {!passportBack ? (
@@ -1539,14 +1605,20 @@ export function BentoExperience({
                           </span>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadCurrentPng(4)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400 px-3 py-1 font-mono text-[10px] font-extrabold text-slate-950 transition hover:bg-white"
-                      >
-                        <Download className="h-3 w-3" />
-                        Save Pass
-                      </button>
+                      {!isExport ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadCurrentPng(4)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400 px-3 py-1 font-mono text-[10px] font-extrabold text-slate-950 transition hover:bg-white"
+                        >
+                          <Download className="h-3 w-3" />
+                          Save Pass
+                        </button>
+                      ) : (
+                        <span className="font-mono text-[9px] font-bold text-amber-300">
+                          {sealedGoal2027.trim() || `EDITION ${analytics.year}`}
+                        </span>
+                      )}
                     </div>
                   </>
                 ) : (
@@ -1792,22 +1864,32 @@ export function BentoExperience({
 
             <button
               type="button"
-              disabled={busyExport === "png"}
+              disabled={busyExport !== null}
               onClick={() => handleDownloadCurrentPng(slideIdx)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100 disabled:opacity-60"
             >
               <ImageIcon className="h-3.5 w-3.5" />
-              {busyExport === "png" ? "Saving..." : "PNG (16:9)"}
+              {busyExport === "png" ? "Capturing..." : "PNG"}
             </button>
 
             <button
               type="button"
-              disabled={busyExport === "zip"}
+              disabled={busyExport !== null}
               onClick={handleDownloadZip}
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-1.5 text-xs font-bold text-white shadow transition hover:bg-[#ff5c39]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/15 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100 disabled:opacity-60"
             >
               <FileArchive className="h-3.5 w-3.5" />
-              {busyExport === "zip" ? "Packing 5 PNGs..." : "Download 5 Bento (.ZIP)"}
+              {busyExport === "zip" ? "Capturing 5..." : "All 5 (.ZIP)"}
+            </button>
+
+            <button
+              type="button"
+              disabled={busyExport !== null}
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-1.5 text-xs font-bold text-white shadow transition hover:bg-[#ff5c39] disabled:opacity-60"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {busyExport === "pdf" ? "Building PDF..." : "Download PDF"}
             </button>
 
             <button
@@ -2042,7 +2124,34 @@ export function BentoExperience({
         experience={experience}
         open={moreExportsOpen}
         onClose={() => setMoreExportsOpen(false)}
+        onExactPdf={handleDownloadPdf}
+        onExactZip={handleDownloadZip}
+        onExactPoster={handleDownloadMegaPoster}
       />
+
+      {/* Offscreen 1:1 Studio Render Stage — guarantees downloaded PNGs & PDF pages look identical to screen */}
+      {exportStageOpen && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed left-[-99999px] top-0 z-[-1] w-[1188px]"
+        >
+          {BENTO_SLIDE_PALETTES.map((pal, idx) => (
+            <div
+              key={pal.code}
+              ref={(el) => {
+                exportNodeRefs.current[idx] = el;
+              }}
+              className="w-[1188px] p-6"
+              style={{
+                background: pal.backdropBg,
+                color: pal.textPrimary,
+              }}
+            >
+              {renderCardBody(idx, true)}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -35,9 +35,19 @@ interface ExportStudioModalProps {
   experience: WrappedExperience;
   open: boolean;
   onClose: () => void;
+  onExactPdf?: () => Promise<void>;
+  onExactZip?: () => Promise<void>;
+  onExactPoster?: () => Promise<void>;
 }
 
-export function ExportStudioModal({ experience, open, onClose }: ExportStudioModalProps) {
+export function ExportStudioModal({
+  experience,
+  open,
+  onClose,
+  onExactPdf,
+  onExactZip,
+  onExactPoster,
+}: ExportStudioModalProps) {
   const { analytics, narrative, themeId } = experience;
   const theme = UNIVERSE_THEMES[themeId];
   const slug = analytics.profile.handle || "linkedin-2026";
@@ -52,12 +62,16 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
   const handlePdf = async () => {
     setBusyKey("pdf");
     try {
-      const bytes = await buildLinkedInCarouselPdf(experience);
-      downloadBlob(
-        new Blob([Uint8Array.from(bytes)], { type: "application/pdf" }),
-        `${slug}-linkedin-carousel-2026.pdf`
-      );
-      soundEngine.playChime("unlock");
+      if (onExactPdf) {
+        await onExactPdf();
+      } else {
+        const bytes = await buildLinkedInCarouselPdf(experience);
+        downloadBlob(
+          new Blob([Uint8Array.from(bytes)], { type: "application/pdf" }),
+          `${slug}-linkedin-carousel-2026.pdf`
+        );
+        soundEngine.playChime("unlock");
+      }
     } finally {
       setBusyKey(null);
     }
@@ -118,9 +132,13 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
   const handlePosterPng = async () => {
     setBusyKey("png");
     try {
-      const blob = await buildBentoPosterCanvasPng(experience);
-      downloadBlob(blob, `${slug}-bento-poster-2026.png`);
-      soundEngine.playChime("unlock");
+      if (onExactPoster) {
+        await onExactPoster();
+      } else {
+        const blob = await buildBentoPosterCanvasPng(experience);
+        downloadBlob(blob, `${slug}-bento-poster-2026.png`);
+        soundEngine.playChime("unlock");
+      }
     } finally {
       setBusyKey(null);
     }
@@ -129,9 +147,13 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
   const handleBentoZip = async () => {
     setBusyKey("zip");
     try {
-      const blob = await buildAllTenBentoZip(experience);
-      downloadBlob(blob, `${slug}-5-bento-cards-2026.zip`);
-      soundEngine.playChime("unlock");
+      if (onExactZip) {
+        await onExactZip();
+      } else {
+        const blob = await buildAllTenBentoZip(experience);
+        downloadBlob(blob, `${slug}-5-bento-cards-2026.zip`);
+        soundEngine.playChime("unlock");
+      }
     } finally {
       setBusyKey(null);
     }
@@ -219,10 +241,10 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
                 </span>
               </div>
               <h4 className={`mt-3 font-display text-lg font-bold ${theme.textPrimary}`}>
-                LinkedIn Carousel PDF
+                Whole Bento Image PDF
               </h4>
               <p className={`mt-1 text-xs ${theme.textSecondary}`}>
-                7-slide 1080×1350 vector document ready to upload directly as a swipeable LinkedIn post.
+                Exact 5-page high-res PDF of every displayed Bento card — pixel-identical to screen.
               </p>
             </div>
             <button
@@ -232,7 +254,7 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
               className="mt-4 w-full rounded-xl py-2.5 text-xs font-bold transition hover:opacity-90"
               style={{ backgroundColor: theme.accent, color: theme.accentContrast }}
             >
-              {busyKey === "pdf" ? "Building Vector PDF..." : "Download .PDF Carousel"}
+              {busyKey === "pdf" ? "Rendering Exact PDF..." : "Download Bento .PDF"}
             </button>
           </div>
 
@@ -386,7 +408,7 @@ export function ExportStudioModal({ experience, open, onClose }: ExportStudioMod
                 5 Bento Cards (.ZIP &amp; .PNG)
               </h4>
               <p className={`mt-1 text-xs ${theme.textSecondary}`}>
-                All 5 color-shifting 1600×900 (16:9 HD) PNG bento cards in a .zip or one mega-poster image.
+                Exact 1:1 high-res PNG captures of all 5 displayed Bento cards in one .zip or a single stacked poster.
               </p>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
